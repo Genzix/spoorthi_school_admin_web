@@ -95,7 +95,7 @@ export const buildStudentPayload = (
     apiDob,
     academicYearId,
     resolvedGroup,
-    resolvedBatch,
+    resolvedBatchId,
     isEditMode = false,
     existingInitialFeePaid,
   } = {}
@@ -137,7 +137,7 @@ export const buildStudentPayload = (
   if (formData.class_name_id) payload.class_name_id = formData.class_name_id;
   if (formData.section_id) payload.section_id = formData.section_id;
   if (resolvedGroup) payload.group = resolvedGroup;
-  if (resolvedBatch) payload.batch = resolvedBatch;
+  if (resolvedBatchId) payload.batch_id = resolvedBatchId;
 
   const optionalScalars = [
     ['pen_no', formData.pen_no],

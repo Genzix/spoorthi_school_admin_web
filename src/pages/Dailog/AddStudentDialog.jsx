@@ -7,7 +7,9 @@ import { useAcademicYear } from '../../context/AcademicYearContext';
 import { useSchool } from '../../context/SchoolContext';
 import { normalizeApiList } from '../../utils/employeeAssignments';
 import {
+  createBatch,
   deduplicateBatches,
+  ensureMasterByName,
   fetchBatches,
   fetchGroups,
   getGroupBatchCatalog,
@@ -974,13 +976,38 @@ const AddStudentDialog = ({ onClose, onSuccess, isEditMode = false, initialData 
         normalizeBatchOptionName(formData.batch) ||
         normalizeBatchOptionName(selectedSection?.batch);
 
+      // The batch dropdown works on names (pulled from masters, sections and presets),
+      // so resolve the chosen name to its master id here — creating the master on the
+      // fly if it doesn't exist yet, same as the bulk-upload batch resolution does.
+      let resolvedBatchId = '';
+      if (resolvedBatch) {
+        try {
+          const batchResult = await ensureMasterByName({
+            token,
+            name: resolvedBatch,
+            masters: masterBatches,
+            createFn: createBatch,
+            refreshFn: fetchBatches,
+          });
+          resolvedBatchId = batchResult.record.id;
+          if (batchResult.created) {
+            setMasterBatches(batchResult.masters);
+          }
+        } catch (batchErr) {
+          console.error('Error resolving batch master:', batchErr);
+          setError(`Failed to resolve batch "${resolvedBatch}"`);
+          setLoading(false);
+          return;
+        }
+      }
+
       const { body, isMultipart } = prepareStudentRequest(
         formData,
         {
           apiDob,
           academicYearId: finalAcademicYearId,
           resolvedGroup,
-          resolvedBatch,
+          resolvedBatchId,
           isEditMode: Boolean(isEditMode),
           existingInitialFeePaid:
             studentDetail?.initial_fee_paid ?? initialData?.initial_fee_paid,
