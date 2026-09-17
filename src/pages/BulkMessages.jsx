@@ -14,7 +14,9 @@ import {
   buildAnnouncementPayload,
   formatAnnouncementAudience,
   getOptionLabel,
+  requiresBatchSelection,
   requiresClassSelection,
+  requiresMultiClassSelection,
   requiresSectionSelection,
   validateAnnouncementFields,
 } from '../utils/announcements';
@@ -1346,6 +1348,8 @@ const BulkMessages = () => {
     classes,
     classMap,
     sectionMap,
+    batches,
+    batchMap,
     sectionsByClass,
     loading: isClassSectionLoading,
   } = useClassSectionLookup();
@@ -1610,6 +1614,8 @@ const BulkMessages = () => {
       if (name === 'target_audience') {
         updated.class_name = '';
         updated.section = '';
+        updated.classes = [];
+        updated.batch = '';
       }
 
       if (name === 'class_name') {
@@ -1738,6 +1744,8 @@ const BulkMessages = () => {
       if (name === 'target_audience') {
         updated.class_name = '';
         updated.section = '';
+        updated.classes = [];
+        updated.batch = '';
       }
       if (name === 'class_name') {
         updated.section = '';
@@ -1796,7 +1804,7 @@ const BulkMessages = () => {
   const filteredAnnouncements = announcements.filter((item) => {
     const query = historySearch.trim().toLowerCase();
     if (!query) return true;
-    const audienceLabel = formatAnnouncementAudience(item, classMap, sectionMap).toLowerCase();
+    const audienceLabel = formatAnnouncementAudience(item, classMap, sectionMap, batchMap).toLowerCase();
     const categoryLabel = getOptionLabel(CATEGORY_OPTIONS, item.category || item.notification_type, '').toLowerCase();
     return (
       item?.title?.toLowerCase().includes(query) ||
@@ -2434,6 +2442,44 @@ School Administration`
             {announcementErrors.category && <ErrorMessage>{announcementErrors.category}</ErrorMessage>}
           </FormGroup>
 
+          {requiresMultiClassSelection(announcementForm.target_audience) && (
+            <FormGroup>
+              <FormLabel htmlFor="announcement-classes">Classes</FormLabel>
+              <BrandSelect
+                variant="field"
+                name="classes"
+                multiple
+                aria-label="Classes"
+                placeholder="Select Classes"
+                value={announcementForm.classes}
+                onChange={handleAnnouncementInputChange}
+                disabled={isPostingAnnouncement || isClassSectionLoading}
+                error={Boolean(announcementErrors.classes)}
+                options={classes.map((cls) => ({ value: String(cls.id), label: cls.name }))}
+              />
+              {announcementErrors.classes && <ErrorMessage>{announcementErrors.classes}</ErrorMessage>}
+            </FormGroup>
+          )}
+
+          {requiresBatchSelection(announcementForm.target_audience) && (
+            <FormGroup>
+              <FormLabel htmlFor="announcement-batch">Batch (optional)</FormLabel>
+              <BrandSelect
+                variant="field"
+                name="batch"
+                aria-label="Batch"
+                placeholder="All batches"
+                value={String(announcementForm.batch || '')}
+                onChange={handleAnnouncementInputChange}
+                disabled={isPostingAnnouncement || isClassSectionLoading}
+                options={[
+                  { value: '', label: 'All batches' },
+                  ...batches.map((b) => ({ value: String(b.id), label: b.name })),
+                ]}
+              />
+            </FormGroup>
+          )}
+
           {requiresClassSelection(announcementForm.target_audience) && (
             <FormGroup>
               <FormLabel htmlFor="announcement-class">Class</FormLabel>
@@ -2512,7 +2558,7 @@ School Administration`
               <strong>Title:</strong> {announcementResult.title}
             </AddStudentText2>
             <AddStudentText2 style={{ marginTop: '0.7vh' }}>
-              <strong>Audience:</strong> {formatAnnouncementAudience(announcementResult, classMap, sectionMap)}
+              <strong>Audience:</strong> {formatAnnouncementAudience(announcementResult, classMap, sectionMap, batchMap)}
             </AddStudentText2>
             <AddStudentText2 style={{ marginTop: '0.7vh' }}>
               <strong>Category:</strong> {getOptionLabel(CATEGORY_OPTIONS, announcementResult.category || announcementResult.notification_type)}
@@ -2566,7 +2612,7 @@ School Administration`
                       <HistoryItem key={item.id} active={selectedAnnouncementId === item.id}>
                         <HistoryTitle>{item.title || 'Untitled Announcement'}</HistoryTitle>
                         <HistoryMeta>
-                          {item.code} | {formatAnnouncementAudience(item, classMap, sectionMap)} | {getOptionLabel(CATEGORY_OPTIONS, item.category || item.notification_type)} | {formatDate(item.date_posted)}
+                          {item.code} | {formatAnnouncementAudience(item, classMap, sectionMap, batchMap)} | {getOptionLabel(CATEGORY_OPTIONS, item.category || item.notification_type)} | {formatDate(item.date_posted)}
                         </HistoryMeta>
                         <HistoryMeta>{item.description || 'No description'}</HistoryMeta>
                         <HistoryActions>
@@ -2654,6 +2700,44 @@ School Administration`
                       />
                       {announcementErrors.category && <ErrorMessage>{announcementErrors.category}</ErrorMessage>}
                     </FormGroup>
+
+                    {requiresMultiClassSelection(editAnnouncementForm.target_audience) && (
+                      <FormGroup>
+                        <FormLabel htmlFor="edit-classes">Classes</FormLabel>
+                        <BrandSelect
+                          variant="field"
+                          name="classes"
+                          multiple
+                          aria-label="Classes"
+                          placeholder="Select Classes"
+                          value={editAnnouncementForm.classes}
+                          onChange={handleEditAnnouncementInputChange}
+                          disabled={isUpdatingAnnouncement || isClassSectionLoading}
+                          error={Boolean(announcementErrors.classes)}
+                          options={classes.map((cls) => ({ value: String(cls.id), label: cls.name }))}
+                        />
+                        {announcementErrors.classes && <ErrorMessage>{announcementErrors.classes}</ErrorMessage>}
+                      </FormGroup>
+                    )}
+
+                    {requiresBatchSelection(editAnnouncementForm.target_audience) && (
+                      <FormGroup>
+                        <FormLabel htmlFor="edit-batch">Batch (optional)</FormLabel>
+                        <BrandSelect
+                          variant="field"
+                          name="batch"
+                          aria-label="Batch"
+                          placeholder="All batches"
+                          value={String(editAnnouncementForm.batch || '')}
+                          onChange={handleEditAnnouncementInputChange}
+                          disabled={isUpdatingAnnouncement || isClassSectionLoading}
+                          options={[
+                            { value: '', label: 'All batches' },
+                            ...batches.map((b) => ({ value: String(b.id), label: b.name })),
+                          ]}
+                        />
+                      </FormGroup>
+                    )}
 
                     {requiresClassSelection(editAnnouncementForm.target_audience) && (
                       <FormGroup>

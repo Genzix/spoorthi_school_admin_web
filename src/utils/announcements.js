@@ -21,22 +21,37 @@ export const DEFAULT_ANNOUNCEMENT_FORM = {
   category: 'NOTICE',
   class_name: '',
   section: '',
+  classes: [],
+  batch: '',
 };
 
 const TARGET_AUDIENCE_VALUES = new Set(TARGET_AUDIENCE_OPTIONS.map((option) => option.value));
 const CATEGORY_VALUES = new Set(CATEGORY_OPTIONS.map((option) => option.value));
 
+/** SECTION audience still narrows via a single class before picking a section. */
 export const requiresClassSelection = (targetAudience) =>
-  targetAudience === 'CLASS' || targetAudience === 'SECTION';
+  targetAudience === 'SECTION';
 
 export const requiresSectionSelection = (targetAudience) =>
   targetAudience === 'SECTION';
+
+/** CLASS audience targets one or more classes at once, optionally scoped to a batch. */
+export const requiresMultiClassSelection = (targetAudience) =>
+  targetAudience === 'CLASS';
+
+export const requiresBatchSelection = (targetAudience) =>
+  targetAudience === 'CLASS';
 
 export const getOptionLabel = (options, value, fallback = value || '—') =>
   options.find((option) => option.value === value)?.label ?? fallback;
 
 export const extractRelationId = (value) =>
   (typeof value === 'object' && value?.id ? value.id : value) || '';
+
+export const extractRelationIds = (value) => {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => extractRelationId(item)).filter(Boolean);
+};
 
 export const normalizeTargetAudience = (announcement) => {
   const raw = announcement?.target_audience || announcement?.target_type || 'ALL';
@@ -55,6 +70,8 @@ export const announcementFormFromApi = (announcement = {}) => ({
   category: normalizeCategory(announcement),
   class_name: extractRelationId(announcement.class_name),
   section: extractRelationId(announcement.section),
+  classes: extractRelationIds(announcement.classes),
+  batch: extractRelationId(announcement.batch),
 });
 
 export const validateAnnouncementFields = (form) => {
@@ -86,8 +103,8 @@ export const validateAnnouncementFields = (form) => {
     errors.category = 'Please select category';
   }
 
-  if (requiresClassSelection(form.target_audience) && !form.class_name) {
-    errors.class_name = 'Please select a class';
+  if (requiresMultiClassSelection(form.target_audience) && (!Array.isArray(form.classes) || form.classes.length === 0)) {
+    errors.classes = 'Please select at least one class';
   }
 
   if (requiresSectionSelection(form.target_audience)) {
@@ -110,25 +127,40 @@ export const buildAnnouncementPayload = (form) => {
     target_audience: form.target_audience,
   };
 
-  if (requiresClassSelection(form.target_audience)) {
-    payload.class_name = form.class_name;
+  if (requiresMultiClassSelection(form.target_audience)) {
+    payload.classes = (Array.isArray(form.classes) ? form.classes : []).filter(Boolean);
+    if (form.batch) {
+      payload.batch = form.batch;
+    }
   }
 
   if (requiresSectionSelection(form.target_audience)) {
+    payload.class_name = form.class_name;
     payload.section = form.section;
   }
 
   return payload;
 };
 
-export const formatAnnouncementAudience = (announcement, classMap = {}, sectionMap = {}) => {
+export const formatAnnouncementAudience = (announcement, classMap = {}, sectionMap = {}, batchMap = {}) => {
   const audience = normalizeTargetAudience(announcement);
   const baseLabel = getOptionLabel(TARGET_AUDIENCE_OPTIONS, audience);
 
   if (audience === 'CLASS') {
-    const classId = extractRelationId(announcement.class_name);
-    const className = classMap[classId]?.name;
-    return className ? `${baseLabel} — ${className}` : baseLabel;
+    // Legacy records may only carry a single class_name; newer ones carry classes[].
+    const classIds = extractRelationIds(announcement.classes).length > 0
+      ? extractRelationIds(announcement.classes)
+      : [extractRelationId(announcement.class_name)].filter(Boolean);
+    const classNames = classIds.map((id) => classMap[id]?.name).filter(Boolean);
+
+    const batchId = extractRelationId(announcement.batch);
+    const batchName = batchMap[batchId]?.name;
+
+    let label = classNames.length > 0 ? `${baseLabel} — ${classNames.join(', ')}` : baseLabel;
+    if (batchName) {
+      label += ` (${batchName})`;
+    }
+    return label;
   }
 
   if (audience === 'SECTION') {

@@ -175,6 +175,38 @@ const OptionCheck = styled.span`
   opacity: ${(p) => (p.$visible ? 1 : 0)};
 `;
 
+const MenuActions = styled.li`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 12px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #eeeeee;
+  list-style: none;
+`;
+
+const MenuActionButton = styled.button`
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: 'Roboto', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-primary);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    text-decoration: none;
+  }
+`;
+
 const computeMenuPosition = (triggerEl) => {
   const rect = triggerEl.getBoundingClientRect();
   const viewportH = window.innerHeight;
@@ -213,6 +245,7 @@ const BrandSelect = ({
   variant = 'toolbar',
   error = false,
   name,
+  multiple = false,
   'aria-label': ariaLabel,
   className,
 }) => {
@@ -239,6 +272,24 @@ const BrandSelect = ({
     [normalized, value]
   );
 
+  const selectedValues = useMemo(
+    () => (multiple && Array.isArray(value) ? value.map(String) : []),
+    [multiple, value]
+  );
+
+  const selectedOptions = useMemo(
+    () => (multiple ? normalized.filter((opt) => selectedValues.includes(opt.value)) : []),
+    [multiple, normalized, selectedValues]
+  );
+
+  const triggerLabel = multiple
+    ? selectedOptions.length === 0
+      ? placeholder
+      : selectedOptions.length <= 2
+        ? selectedOptions.map((opt) => opt.label).join(', ')
+        : `${selectedOptions.length} selected`
+    : selected?.label || placeholder;
+
   const close = useCallback(() => {
     setOpen(false);
     setActiveIndex(-1);
@@ -253,6 +304,28 @@ const BrandSelect = ({
     },
     [close, disabled, name, onChange]
   );
+
+  const toggleMultiValue = useCallback(
+    (optionValue) => {
+      if (disabled) return;
+      const next = selectedValues.includes(optionValue)
+        ? selectedValues.filter((v) => v !== optionValue)
+        : [...selectedValues, optionValue];
+      onChange?.({ target: { value: next, name: name || undefined } });
+    },
+    [disabled, name, onChange, selectedValues]
+  );
+
+  const selectAll = useCallback(() => {
+    if (disabled) return;
+    const allValues = normalized.filter((opt) => !opt.disabled).map((opt) => opt.value);
+    onChange?.({ target: { value: allValues, name: name || undefined } });
+  }, [disabled, name, normalized, onChange]);
+
+  const clearAll = useCallback(() => {
+    if (disabled) return;
+    onChange?.({ target: { value: [], name: name || undefined } });
+  }, [disabled, name, onChange]);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
@@ -298,9 +371,11 @@ const BrandSelect = ({
 
   useEffect(() => {
     if (!open) return;
-    const idx = normalized.findIndex((opt) => opt.value === String(value ?? ''));
+    const idx = multiple
+      ? 0
+      : normalized.findIndex((opt) => opt.value === String(value ?? ''));
     setActiveIndex(idx >= 0 ? idx : 0);
-  }, [open, normalized, value]);
+  }, [open, normalized, value, multiple]);
 
   // Keep highlighted option in view while keyboard-navigating
   useEffect(() => {
@@ -340,7 +415,8 @@ const BrandSelect = ({
         event.preventDefault();
         if (!open) setOpen(true);
         else if (activeIndex >= 0 && !normalized[activeIndex]?.disabled) {
-          commit(normalized[activeIndex].value);
+          if (multiple) toggleMultiValue(normalized[activeIndex].value);
+          else commit(normalized[activeIndex].value);
         }
         break;
       case 'Escape':
@@ -367,8 +443,30 @@ const BrandSelect = ({
             $width={coords.width}
             $maxHeight={coords.maxHeight}
           >
+            {multiple && normalized.length > 0 && (
+              <MenuActions>
+                <MenuActionButton
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={selectAll}
+                  disabled={selectedValues.length === normalized.filter((o) => !o.disabled).length}
+                >
+                  Select all
+                </MenuActionButton>
+                <MenuActionButton
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={clearAll}
+                  disabled={selectedValues.length === 0}
+                >
+                  Clear
+                </MenuActionButton>
+              </MenuActions>
+            )}
             {normalized.map((opt, index) => {
-              const isSelected = opt.value === String(value ?? '');
+              const isSelected = multiple
+                ? selectedValues.includes(opt.value)
+                : opt.value === String(value ?? '');
               return (
                 <Option
                   key={`${opt.value}-${index}`}
@@ -382,11 +480,14 @@ const BrandSelect = ({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
                     if (opt.disabled) return;
-                    commit(opt.value);
+                    if (multiple) toggleMultiValue(opt.value);
+                    else commit(opt.value);
                   }}
                 >
                   <span>{opt.label}</span>
-                  <OptionCheck $visible={isSelected} aria-hidden="true">✓</OptionCheck>
+                  <OptionCheck $visible={multiple || isSelected} aria-hidden="true">
+                    {multiple ? (isSelected ? '☑' : '☐') : '✓'}
+                  </OptionCheck>
                 </Option>
               );
             })}
@@ -411,7 +512,7 @@ const BrandSelect = ({
         onClick={() => !disabled && setOpen((prev) => !prev)}
         onKeyDown={onTriggerKeyDown}
       >
-        <TriggerLabel>{selected?.label || placeholder}</TriggerLabel>
+        <TriggerLabel>{triggerLabel}</TriggerLabel>
         <Chevron src={arrowIcon} alt="" $open={open} />
       </Trigger>
       {menu}
