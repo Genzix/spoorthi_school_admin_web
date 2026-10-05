@@ -717,6 +717,30 @@ const FormLabel = styled.label`
   }
 `;
 
+const CheckboxLabel = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 0.5vw;
+  font-family: "Roboto", sans-serif;
+  font-size: 0.75vw;
+  color: #333;
+  cursor: pointer;
+  user-select: none;
+
+  input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--color-primary);
+  }
+
+  @media (max-width: ${MOBILE_BREAKPOINT}) {
+    gap: 8px;
+    font-size: 14px;
+  }
+`;
+
 const FormInput = styled.input`
   padding: 1vh 1vw;
   border-radius: 0.6vw;
@@ -1374,6 +1398,7 @@ const Fee = () => {
     payment_mode: 'cash',
     transaction_number: '',
     bank_name_id: '',
+    send_sms: true,
   });
   const [searchAcademicYearId, setSearchAcademicYearId] = useState('');
 
@@ -1943,6 +1968,7 @@ const Fee = () => {
       payment_mode: 'cash',
       transaction_number: '',
       bank_name_id: '',
+      send_sms: true,
     });
     setSelectedStudent(null);
     setSelectedPayableTerm(null);
@@ -1979,7 +2005,9 @@ const Fee = () => {
     setIsSubmitting(true);
     const recordedPayments = [];
     try {
-      for (const allocation of allocations) {
+      for (const [index, allocation] of allocations.entries()) {
+        // A split payment creates one record per term; notify the parent once, with the total.
+        const isLastAllocation = index === allocations.length - 1;
         let payload;
         try {
           payload = buildFeePaymentPayload({
@@ -1990,6 +2018,8 @@ const Fee = () => {
             transactionNumber: formData.transaction_number,
             bankAccountId: formData.bank_name_id,
             payableTerm: allocation.payableTerm,
+            sendSms: formData.send_sms && isLastAllocation,
+            smsAmount: currentPaymentAmount,
           });
         } catch (buildError) {
           alert(buildError.message);
@@ -2048,11 +2078,17 @@ const Fee = () => {
         refetchPayableTerms(selectedStudent).catch(() => null),
         fetchPayments(),
       ]);
+      // delivery_status is PENDING/SENT/FAILED; warn on anything that isn't confirmed sent.
+      const smsResult = recordedPayments[recordedPayments.length - 1]?.payment?.sms;
+      const smsNote =
+        smsResult?.requested && smsResult.status !== 'SENT'
+          ? ' (SMS to parent could not be confirmed)'
+          : '';
       resetPaymentForm();
       setSuccessMessage(
-        allocations.length > 1
+        (allocations.length > 1
           ? `Advance payment recorded across ${allocations.length} terms!`
-          : 'Fee payment recorded successfully!'
+          : 'Fee payment recorded successfully!') + smsNote
       );
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), 3000);
@@ -2567,6 +2603,18 @@ const Fee = () => {
                 </FormGroup>
               </>
             )}
+
+            <CheckboxLabel>
+              <input
+                type="checkbox"
+                name="send_sms"
+                checked={formData.send_sms}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, send_sms: e.target.checked }))
+                }
+              />
+              Send payment SMS to parent
+            </CheckboxLabel>
 
             <FormButton onClick={handleSubmit} disabled={isSubmitting}>
               {isSubmitting ? (

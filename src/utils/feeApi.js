@@ -89,6 +89,8 @@ export const buildFeePaymentPayload = ({
   transactionNumber,
   bankAccountId,
   payableTerm,
+  sendSms = false,
+  smsAmount,
 }) => {
   if (!payableTerm?.fee_term_id) {
     throw new Error('fee_term_id is required from the selected payable term');
@@ -108,7 +110,12 @@ export const buildFeePaymentPayload = ({
     fee_term_id: payableTerm.fee_term_id,
     academic_year_id: payableTerm.academic_year_id,
     payment_mode: paymentMode,
+    send_sms: Boolean(sendSms),
   };
+
+  if (sendSms && smsAmount !== undefined && smsAmount !== null) {
+    payload.sms_amount = parseFloat(smsAmount);
+  }
 
   if (MODES_REQUIRING_TXN.has(paymentMode)) {
     payload.transaction_number = transactionNumber;

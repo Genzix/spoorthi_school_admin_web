@@ -21,6 +21,7 @@ import {
   validateAnnouncementFields,
 } from '../utils/announcements';
 import BrandSelect from '../components/BrandSelect';
+import HolidayNoticeModal from '../components/HolidayNoticeModal';
 
 const MOBILE_BREAKPOINT = '768px';
 const SMALL_MOBILE_BREAKPOINT = '480px';
@@ -1402,6 +1403,7 @@ const BulkMessages = () => {
     message: ''
   });
   const [announcementForm, setAnnouncementForm] = useState(DEFAULT_ANNOUNCEMENT_FORM);
+  const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
 
   const announcementClassSections = useMemo(
     () => sectionsByClass[announcementForm.class_name] || [],
@@ -2245,7 +2247,7 @@ School Administration`
           </CardActionsColumn>
         </RevenuneContainer>
 
-        {/* Pending Fees Section */}
+        {/* Pending Fees Section - temporarily hidden
         <RevenuneContainer>
           <CardInfoColumn>
             <CardTitleRow>
@@ -2274,6 +2276,27 @@ School Administration`
               ) : (
                 'Send Fee Reminder'
               )}
+            </CardSendButton>
+          </CardActionsColumn>
+        </RevenuneContainer>
+        */}
+
+        {/* Holiday Notice Section */}
+        <RevenuneContainer>
+          <CardInfoColumn>
+            <CardTitleRow>
+              <Logo>Holiday Notice</Logo>
+            </CardTitleRow>
+            <AddStudentText2 style={{ marginTop: 0, color: '#626060' }}>
+              SMS parents about a holiday and when classes resume.
+            </AddStudentText2>
+          </CardInfoColumn>
+          <CardActionsColumn>
+            <CardSendButton type="button" onClick={() => setIsHolidayModalOpen(true)}>
+              <ButtonContent>
+                <FiCalendar />
+                Send Holiday Notice
+              </ButtonContent>
             </CardSendButton>
           </CardActionsColumn>
         </RevenuneContainer>
@@ -2569,6 +2592,16 @@ School Administration`
           </TemplateSection>
         )}
       </RevenuneContainer2>
+
+      <HolidayNoticeModal
+        open={isHolidayModalOpen}
+        onClose={() => setIsHolidayModalOpen(false)}
+        onSent={(message) => showToast(message)}
+        classes={classes}
+        batches={batches}
+        sectionsByClass={sectionsByClass}
+        isLookupLoading={isClassSectionLoading}
+      />
 
       {isHistoryDialogOpen && (
         <ModalOverlay onClick={() => setIsHistoryDialogOpen(false)}>
