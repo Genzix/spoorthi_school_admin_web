@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
-import { FiFileText, FiGrid, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
+import { FiDownload, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
+import { Dialog, DialogActions, DialogContent, DialogTitle, Button } from '@mui/material';
 import BrandSelect from '../components/BrandSelect';
 import { useSchool } from '@/context/SchoolContext';
 import { useClassSectionLookup } from '../hooks/useClassSectionLookup';
@@ -44,323 +45,73 @@ const loadSaved = () => {
 };
 
 /* ------------------------------------------------------------------ */
-/* Styles                                                              */
+/* Styles — mirror the Students / Attendance pages                     */
 /* ------------------------------------------------------------------ */
+const pulse = keyframes`
+  0% { opacity: 0.6; }
+  50% { opacity: 1; }
+  100% { opacity: 0.6; }
+`;
 const spin = keyframes`to { transform: rotate(360deg); }`;
 
-const Page = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 1.6vh;
+const Container = styled.div`
+  background-color: #efefef;
+  min-height: 100vh;
   width: 100%;
   box-sizing: border-box;
-  padding-bottom: 24px;
-  margin-top: 4vh;
-
-  @media (max-width: ${MOBILE}) {
-    gap: 14px;
-    margin-top: 2vh;
-  }
 `;
 
-const Card = styled.div`
-  background: #ffffff;
-  border-radius: 1.2vw;
-  padding: 2.2vh 1.6vw;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
-  border: 1px solid #f0f0f0;
-  box-sizing: border-box;
-  min-width: 0;
-
-  @media (max-width: ${MOBILE}) {
-    border-radius: 14px;
-    padding: 14px;
-  }
-`;
-
-const TopRow = styled.div`
+const TopBar = styled.div`
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 1.8vh;
-`;
-
-const PageTitle = styled.h1`
-  margin: 0;
-  font-family: 'Comfortaa', sans-serif;
-  font-size: 1.3vw;
-  font-weight: 700;
-  color: #111;
-
-  @media (max-width: ${MOBILE}) {
-    font-size: 20px;
-  }
-`;
-
-const Actions = styled.div`
-  display: flex;
-  gap: 0.6vw;
-
-  @media (max-width: ${MOBILE}) {
-    width: 100%;
-    gap: 8px;
-  }
-`;
-
-const Button = styled.button`
-  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: ${(p) => (p.$secondary ? '#f1f1f1' : 'var(--color-primary)')};
-  color: ${(p) => (p.$secondary ? '#111' : 'var(--color-on-primary, #111111)')};
-  border: none;
-  border-radius: 999px;
-  padding: 0 1.2vw;
-  height: 40px;
-  font-family: 'Roboto', sans-serif;
-  font-size: 0.78vw;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.2s ease, opacity 0.2s ease;
-
-  &:hover:not(:disabled) {
-    background: ${(p) => (p.$secondary ? '#e5e5e5' : 'var(--color-secondary)')};
-  }
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
+  flex-wrap: wrap;
+  gap: 15px;
+  margin-top: 4vh;
+  margin-bottom: 2.5vh;
 
   @media (max-width: ${MOBILE}) {
-    flex: 1;
-    font-size: 14px;
-    padding: 0 14px;
-  }
-`;
-
-const Toolbar = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr 2fr 1fr auto;
-  gap: 0.7vw;
-  align-items: end;
-
-  @media (max-width: 1100px) {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  @media (max-width: ${MOBILE}) {
-    grid-template-columns: 1fr;
+    margin-top: 0;
+    margin-bottom: 12px;
     gap: 10px;
   }
 `;
 
-const Field = styled.div`
+const ToolbarLeft = styled.div`
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+  flex: 1;
   min-width: 0;
 
-  > span {
-    font-family: 'Roboto', sans-serif;
-    font-size: 0.68vw;
-    font-weight: 500;
-    color: #7a7a7a;
-    padding-left: 4px;
-  }
-
-  /* BrandSelect toolbar trigger is white-bordered; give it an outline on white cards. */
-  button[aria-haspopup='listbox'] {
-    border-color: #e4e4e4;
-    min-width: 0;
-  }
-
-  @media (max-width: 1100px) {
-    grid-column: ${(p) => (p.$wide ? '1 / -1' : 'auto')};
-  }
-
   @media (max-width: ${MOBILE}) {
-    > span { font-size: 12px; }
+    gap: 8px;
+    > * { flex: 1 1 45%; }
   }
 `;
 
-const PassBox = styled.label`
+const SearchBar = styled.div`
   display: flex;
   align-items: center;
-  gap: 4px;
+  background: white;
+  border-radius: 5vw;
+  padding: 0 1rem;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+  width: 100%;
+  max-width: 280px;
   height: 5.5vh;
   min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid #e4e4e4;
-  border-radius: 999px;
-  font-family: 'Roboto', sans-serif;
-  font-size: 0.8vw;
-  color: #555;
   box-sizing: border-box;
 
   input {
-    width: 36px;
     border: none;
     outline: none;
-    font: inherit;
-    color: #111;
-    text-align: right;
+    padding: 0.5rem;
+    font-size: 0.9rem;
+    width: 100%;
     background: transparent;
-  }
-
-  &:focus-within {
-    border-color: var(--color-primary);
-  }
-
-  @media (max-width: ${MOBILE}) {
-    font-size: 14px;
-  }
-`;
-
-const MetaLine = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 1.4vh;
-  font-family: 'Roboto', sans-serif;
-  font-size: 0.75vw;
-  color: #7a7a7a;
-
-  @media (max-width: ${MOBILE}) {
-    font-size: 12px;
-  }
-`;
-
-const Toggle = styled.label`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  color: #444;
-  user-select: none;
-
-  input {
-    accent-color: var(--color-primary);
-    width: 15px;
-    height: 15px;
-  }
-`;
-
-const Empty = styled.div`
-  text-align: center;
-  padding: 6vh 1vw;
-  font-family: 'Roboto', sans-serif;
-  color: #8a8a8a;
-  font-size: 0.85vw;
-
-  b {
-    display: block;
-    color: #333;
-    font-size: 1vw;
-    margin-bottom: 6px;
-  }
-
-  @media (max-width: ${MOBILE}) {
-    font-size: 13px;
-    b { font-size: 15px; }
-  }
-`;
-
-const ErrorBox = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: #fff1f1;
-  color: #b42318;
-  border: 1px solid #ffd2d2;
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-family: 'Roboto', sans-serif;
-  font-size: 13px;
-`;
-
-const PreviewHead = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 1.4vh;
-`;
-
-const Tabs = styled.div`
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  min-width: 0;
-  flex: 1;
-  padding-bottom: 2px;
-`;
-
-const Tab = styled.button`
-  flex-shrink: 0;
-  border: 1px solid ${(p) => (p.$active ? 'var(--color-primary)' : '#ececec')};
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-family: 'Roboto', sans-serif;
-  font-size: 0.74vw;
-  cursor: pointer;
-  background: ${(p) => (p.$active ? 'var(--color-primary)' : '#fff')};
-  color: #111;
-  font-weight: ${(p) => (p.$active ? 600 : 400)};
-
-  @media (max-width: ${MOBILE}) {
-    font-size: 13px;
-  }
-`;
-
-const PreviewTitle = styled.div`
-  font-family: 'Roboto', sans-serif;
-  font-size: 0.95vw;
-  font-weight: 600;
-  color: #111;
-
-  small {
-    font-weight: 400;
-    color: #888;
-    margin-left: 8px;
-    font-size: 0.75vw;
-  }
-
-  @media (max-width: ${MOBILE}) {
-    font-size: 15px;
-    small { font-size: 12px; }
-  }
-`;
-
-const SearchBox = styled.label`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid #e4e4e4;
-  border-radius: 999px;
-  width: 16vw;
-  min-width: 200px;
-  box-sizing: border-box;
-  color: #888;
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: none;
-    outline: none;
     font-family: 'Roboto', sans-serif;
-    font-size: 13px;
-    background: transparent;
   }
 
   button {
@@ -372,260 +123,484 @@ const SearchBox = styled.label`
     padding: 0;
   }
 
-  &:focus-within {
-    border-color: var(--color-primary);
+  @media (max-width: ${MOBILE}) {
+    max-width: none;
+    flex-basis: 100% !important;
+    border-radius: 10px;
+  }
+`;
+
+const ExamSelectWrap = styled.div`
+  min-width: 14vw;
+  max-width: 22vw;
+
+  @media (max-width: ${MOBILE}) {
+    max-width: none;
+  }
+`;
+
+const CircleIconButton = styled.button`
+  width: 5.5vh;
+  height: 5.5vh;
+  min-width: 40px;
+  min-height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: none;
+  background-color: var(--color-primary);
+  color: var(--color-on-primary, #111);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.2s;
+
+  &:hover:not(:disabled) {
+    background-color: var(--color-secondary);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+`;
+
+const InfoRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 2vh;
+`;
+
+const ExamTabs = styled.div`
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  min-width: 0;
+  padding-bottom: 2px;
+`;
+
+const ExamTab = styled.button`
+  flex-shrink: 0;
+  padding: 1vh 1.2vw;
+  border-radius: 5vw;
+  border: none;
+  background: ${(p) => (p.$active ? 'var(--color-primary)' : '#ffffff')};
+  color: #000;
+  font-family: 'Roboto', sans-serif;
+  font-size: 0.8vw;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: background 0.2s;
+
+  &:hover {
+    background: ${(p) => (p.$active ? 'var(--color-primary)' : 'var(--color-primary-light)')};
   }
 
   @media (max-width: ${MOBILE}) {
-    width: 100%;
+    font-size: 13px;
+    padding: 8px 14px;
   }
 `;
 
-const Stats = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 1.4vh;
-`;
-
-const Stat = styled.div`
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: #f6f7f9;
+const Summary = styled.div`
   font-family: 'Roboto', sans-serif;
-  font-size: 0.74vw;
-  color: #777;
-  max-width: 100%;
+  font-size: 0.8vw;
+  letter-spacing: 0.5px;
+  color: #555;
 
   b {
-    color: ${(p) => p.$color || '#111'};
-    font-weight: 600;
-    font-size: 0.82vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: #000;
+    font-weight: 500;
   }
+
+  .pass { color: #1e7a43; }
+  .fail { color: #d00000; }
 
   @media (max-width: ${MOBILE}) {
     font-size: 12px;
-    b { font-size: 13px; }
+    line-height: 1.6;
   }
 `;
 
-const TableWrap = styled.div`
-  overflow: auto;
-  max-height: 64vh;
-  border: 1px solid #eee;
-  border-radius: 12px;
+const TableContainer = styled.div`
+  background: #efefef;
+  overflow-x: auto;
+
+  &::-webkit-scrollbar { height: 8px; }
+  &::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+  &::-webkit-scrollbar-thumb { background: var(--color-primary); border-radius: 4px; }
 `;
 
 const Table = styled.table`
+  min-width: 100%;
   width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
+  border-collapse: collapse;
+`;
+
+const Th = styled.th`
+  background: #efefef;
+  padding: 1.8vh 0.6vw;
+  text-align: ${(p) => (p.$left ? 'left' : 'center')};
   font-family: 'Roboto', sans-serif;
-  font-size: 0.74vw;
+  font-size: 0.8vw;
+  letter-spacing: 0.7px;
+  font-weight: 400;
+  color: #000;
+  border-bottom: 1px solid #a7a7a7;
+  white-space: nowrap;
+  ${(p) => p.$left && 'padding-left: 16px;'}
 
-  th, td {
-    padding: 1vh 0.7vw;
-    text-align: center;
-    border-bottom: 1px solid #f2f2f2;
-    white-space: nowrap;
-  }
-
-  th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: #fafafa;
-    color: #555;
-    font-weight: 600;
-    font-size: 0.7vw;
-    border-bottom: 1px solid #e8e8e8;
-  }
-
-  th small {
+  small {
     display: block;
-    font-weight: 400;
-    color: #999;
+    color: #777;
+    font-size: 0.65vw;
   }
-
-  .name {
-    text-align: left;
-    position: sticky;
-    left: 0;
-    background: inherit;
-  }
-
-  th.name { z-index: 3; background: #fafafa; }
-  td.name { z-index: 1; font-weight: 500; color: #111; }
-  td.name small { display: block; font-weight: 400; color: #999; font-size: 0.64vw; }
-
-  tbody tr { background: #fff; }
-  tbody tr:hover { background: #fafbfd; }
-  tbody tr.muted td { color: #b0b0b0; }
-
-  .fail { color: #c62828; font-weight: 600; }
-  .absent { color: #aaa; font-style: italic; }
-  .total { font-weight: 600; color: #111; }
 
   @media (max-width: ${MOBILE}) {
     font-size: 12px;
-    th { font-size: 11px; }
-    th, td { padding: 8px 10px; }
-    td.name small { font-size: 10px; }
+    small { font-size: 10px; }
   }
 `;
 
-const RankBadge = styled.span`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-weight: 600;
-  box-sizing: border-box;
-  background: ${(p) => ({ 1: '#ffe48a', 2: '#e3e8ef', 3: '#f3d9c3' }[p.$rank] || 'transparent')};
+const Tr = styled.tr`
+  border-bottom: 1px solid #a7a7a7;
+  transition: background-color 0.2s;
+
+  &:hover {
+    background-color: var(--color-row-hover);
+  }
+
+  &:last-child {
+    border-bottom: none;
+  }
 `;
 
-const ResultPill = styled.span`
+const Td = styled.td`
+  padding: 1.6vh 0.6vw;
+  text-align: ${(p) => (p.$left ? 'left' : 'center')};
+  color: ${(p) => p.$color || '#000'};
+  font-family: 'Roboto', sans-serif;
+  font-size: 0.8vw;
+  letter-spacing: 0.7px;
+  font-weight: ${(p) => (p.$bold ? 500 : 400)};
+  font-style: ${(p) => (p.$italic ? 'italic' : 'normal')};
+  vertical-align: middle;
+  white-space: nowrap;
+  ${(p) => p.$left && 'padding-left: 16px;'}
+
+  @media (max-width: ${MOBILE}) {
+    font-size: 12px;
+    padding: 10px 8px;
+  }
+`;
+
+const StudentInfo = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.8vw;
+  min-width: 0;
+`;
+
+const Avatar = styled.div`
+  width: 5.2vh;
+  height: 5.2vh;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 0.7vw;
+  background-color: var(--color-primary);
+  color: var(--color-on-primary, #111111);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Comfortaa', sans-serif;
+  font-size: 1vw;
+  font-weight: 700;
+  flex-shrink: 0;
+
+  @media (max-width: ${MOBILE}) {
+    border-radius: 8px;
+    font-size: 14px;
+  }
+`;
+
+const StudentText = styled.div`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  span {
+    color: #777;
+    font-size: 0.7vw;
+  }
+
+  @media (max-width: ${MOBILE}) {
+    span { font-size: 11px; }
+  }
+`;
+
+const StatusBadge = styled.span`
+  padding: 0.8vh 0.8vw;
+  border-radius: 1vw;
+  background: ${(p) => ({ Pass: '#BEFFB6', Fail: '#FEA592' }[p.$status] || '#E0E0E0')};
+  color: #000;
+  font-family: 'Roboto', sans-serif;
+  font-size: 0.75vw;
+  letter-spacing: 0.5px;
   display: inline-block;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 0.68vw;
-  font-weight: 600;
-  background: ${(p) => ({ Pass: '#e6f6ec', Fail: '#fdecec' }[p.$result] || '#f2f2f2')};
-  color: ${(p) => ({ Pass: '#1e7a43', Fail: '#c62828' }[p.$result] || '#999')};
 
   @media (max-width: ${MOBILE}) {
     font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 10px;
   }
 `;
 
-const Spinner = styled(FiRefreshCw)`
+const SkeletonRow = styled.div`
+  width: 100%;
+  height: 64px;
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: ${pulse} 1.5s ease-in-out infinite;
+  margin-bottom: 10px;
+  border-radius: 8px;
+`;
+
+const EmptyState = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 48px 24px 96px;
+  text-align: center;
+  font-family: 'Comfortaa', sans-serif;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #333;
+
+  p {
+    margin: 0;
+    font-family: 'Roboto', sans-serif;
+    font-weight: 400;
+    font-size: 0.95rem;
+    color: #666;
+  }
+`;
+
+const ErrorMessage = styled.div`
+  padding: 16px 20px;
+  background-color: #fea592;
+  color: white;
+  border-radius: 8px;
+  margin-bottom: 2vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: 'Roboto', sans-serif;
+`;
+
+const RetryButton = styled.button`
+  padding: 8px 16px;
+  background-color: white;
+  color: #ff6745;
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+`;
+
+const Spin = styled(FiRefreshCw)`
   animation: ${spin} 0.9s linear infinite;
 `;
 
-const Toast = styled.div`
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 2000;
-  background: ${(p) => (p.$error ? '#b42318' : '#1f2937')};
-  color: #fff;
-  padding: 12px 18px;
-  border-radius: 10px;
+/* Download dialog — same look as the Attendance export dialog. */
+const ExportDialog = styled(Dialog)`
+  .MuiDialog-paper {
+    border-radius: 12px;
+    padding: 12px;
+  }
+`;
+
+const DialogLabel = styled.div`
   font-family: 'Roboto', sans-serif;
-  font-size: 13px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-size: 0.9rem;
+  color: #555;
+  margin: 4px 0 10px;
+`;
+
+const ExportOptions = styled.div`
+  display: flex;
+  gap: 12px;
+  margin-bottom: 22px;
+`;
+
+const ExportOption = styled.button`
+  padding: 10px 22px;
+  background-color: ${(p) => (p.$active ? 'var(--color-primary)' : '#f5f5f5')};
+  color: ${(p) => (p.$active ? 'var(--color-on-primary, #111)' : '#333')};
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+  font-family: 'Roboto', sans-serif;
+
+  &:hover {
+    background-color: ${(p) => (p.$active ? 'var(--color-secondary)' : '#e0e0e0')};
+  }
+`;
+
+const OptionRow = styled.label`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #eee;
+  font-family: 'Roboto', sans-serif;
+  font-size: 0.9rem;
+  color: #333;
+  cursor: pointer;
+
+  small {
+    display: block;
+    color: #888;
+    font-size: 0.78rem;
+    margin-top: 2px;
+  }
+
+  input[type='number'] {
+    width: 64px;
+    padding: 6px 8px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font: inherit;
+    text-align: right;
+  }
+
+  input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-primary);
+  }
 `;
 
 /* ------------------------------------------------------------------ */
-/* Tables                                                              */
+/* Table rows                                                          */
 /* ------------------------------------------------------------------ */
 const StudentCell = ({ row, showSection }) => (
-  <td className="name">
-    {row.name}
-    <small>
-      {[row.admission_no, row.roll_number && `Roll ${row.roll_number}`, showSection && row.section && `Sec ${row.section}`]
-        .filter(Boolean)
-        .join(' · ')}
-    </small>
-  </td>
+  <Td $left>
+    <StudentInfo>
+      <Avatar>{(row.name || '?').charAt(0).toUpperCase()}</Avatar>
+      <StudentText>
+        {row.name}
+        <span>
+          {[row.admission_no, row.roll_number && `Roll ${row.roll_number}`, showSection && row.section && `Sec ${row.section}`]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      </StudentText>
+    </StudentInfo>
+  </Td>
 );
 
 const ExamTable = ({ exam, rows, showSection }) => (
-  <TableWrap>
+  <TableContainer>
     <Table>
       <thead>
         <tr>
-          <th>#</th>
-          <th className="name">Student</th>
+          <Th $left>Student</Th>
           {exam.subjects.map((s) => (
-            <th key={s.name}>
+            <Th key={s.name}>
               {s.name}
-              <small>out of {fmt(s.max_marks)}</small>
-            </th>
+              <small>/ {fmt(s.max_marks)}</small>
+            </Th>
           ))}
-          <th>
-            Total<small>out of {fmt(exam.max_total)}</small>
-          </th>
-          <th>%</th>
-          <th>Rank</th>
-          <th>Result</th>
+          <Th>
+            Total<small>/ {fmt(exam.max_total)}</small>
+          </Th>
+          <Th>%</Th>
+          <Th>Rank</Th>
+          <Th>Result</Th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => {
           const missing = row.status === 'no_record';
           return (
-            <tr key={row.student_id} className={missing ? 'muted' : ''}>
-              <td>{row.s_no}</td>
+            <Tr key={row.student_id}>
               <StudentCell row={row} showSection={showSection} />
               {exam.subjects.map((s) => {
                 const cell = row.marks?.[s.name];
-                if (!cell) return <td key={s.name}>-</td>;
-                if (cell.absent) return <td key={s.name} className="absent">AB</td>;
+                if (!cell) return <Td key={s.name} $color="#999">-</Td>;
+                if (cell.absent) return <Td key={s.name} $color="#999" $italic>AB</Td>;
                 return (
-                  <td key={s.name} className={cell.passed ? '' : 'fail'}>
+                  <Td key={s.name} $color={cell.passed ? '#000' : '#d00000'} $bold={!cell.passed}>
                     {fmt(cell.marks)}
-                  </td>
+                  </Td>
                 );
               })}
-              <td className="total">{missing ? '-' : fmt(row.obtained)}</td>
-              <td>{missing ? '-' : fmt(row.percentage)}</td>
-              <td>{row.rank ? <RankBadge $rank={row.rank}>{row.rank}</RankBadge> : '-'}</td>
-              <td>
-                <ResultPill $result={row.result}>{missing ? 'No marks' : row.result}</ResultPill>
-              </td>
-            </tr>
+              <Td $bold>{missing ? '-' : fmt(row.obtained)}</Td>
+              <Td>{missing ? '-' : fmt(row.percentage)}</Td>
+              <Td $bold={row.rank && row.rank <= 3}>{row.rank ?? '-'}</Td>
+              <Td>
+                <StatusBadge $status={row.result}>{missing ? 'No marks' : row.result}</StatusBadge>
+              </Td>
+            </Tr>
           );
         })}
       </tbody>
     </Table>
-  </TableWrap>
+  </TableContainer>
 );
 
 const SummaryTable = ({ summary, rows, showSection }) => (
-  <TableWrap>
+  <TableContainer>
     <Table>
       <thead>
         <tr>
-          <th>#</th>
-          <th className="name">Student</th>
+          <Th $left>Student</Th>
           {summary.exams.map((e) => (
-            <th key={e.name} title={e.name}>
+            <Th key={e.name} title={e.name}>
               {prettyExam(e.name)}
               <small>%</small>
-            </th>
+            </Th>
           ))}
-          <th>Average %</th>
-          <th>Rank</th>
+          <Th>Average %</Th>
+          <Th>Rank</Th>
         </tr>
       </thead>
       <tbody>
-        {rows.map((s, index) => (
-          <tr key={s.student_id} className={s.exams_appeared ? '' : 'muted'}>
-            <td>{index + 1}</td>
+        {rows.map((s) => (
+          <Tr key={s.student_id}>
             <StudentCell row={s} showSection={showSection} />
             {summary.exams.map((e) => {
               const entry = s.exams?.[e.name];
-              if (!entry || entry.status === 'no_record') return <td key={e.name}>-</td>;
-              if (entry.status === 'absent') return <td key={e.name} className="absent">AB</td>;
-              return <td key={e.name}>{fmt(entry.percentage)}</td>;
+              if (!entry || entry.status === 'no_record') return <Td key={e.name} $color="#999">-</Td>;
+              if (entry.status === 'absent') return <Td key={e.name} $color="#999" $italic>AB</Td>;
+              return <Td key={e.name}>{fmt(entry.percentage)}</Td>;
             })}
-            <td className="total">{fmt(s.average_percentage)}</td>
-            <td>{s.rank ? <RankBadge $rank={s.rank}>{s.rank}</RankBadge> : '-'}</td>
-          </tr>
+            <Td $bold>{fmt(s.average_percentage)}</Td>
+            <Td $bold={s.rank && s.rank <= 3}>{s.rank ?? '-'}</Td>
+          </Tr>
         ))}
       </tbody>
     </Table>
-  </TableWrap>
+  </TableContainer>
+);
+
+const LoadingRows = () => (
+  <div>
+    {[...Array(6)].map((_, i) => (
+      <SkeletonRow key={i} />
+    ))}
+  </div>
 );
 
 /* ------------------------------------------------------------------ */
@@ -642,7 +617,6 @@ const MarksReport = () => {
   // null = not chosen yet (wait for exam list); [] = all exams.
   const [selectedExams, setSelectedExams] = useState(null);
   const [sort, setSort] = useState(saved.sort || 'rank');
-  const [passInput, setPassInput] = useState(String(saved.passPercentage ?? 35));
   const [passPercentage, setPassPercentage] = useState(saved.passPercentage ?? 35);
   const [showMissing, setShowMissing] = useState(saved.showMissing ?? false);
   const pendingExams = useRef(saved.exams || null);
@@ -654,10 +628,15 @@ const MarksReport = () => {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('');
   const [search, setSearch] = useState('');
-  const [downloading, setDownloading] = useState(null);
-  const [toast, setToast] = useState(null);
   const [examsReload, setExamsReload] = useState(0);
   const [reportReload, setReportReload] = useState(0);
+
+  // Download dialog
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [exportType, setExportType] = useState('excel');
+  const [passInput, setPassInput] = useState(String(saved.passPercentage ?? 35));
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
 
   const classSections = useMemo(
     () => getSectionsForClass(classId, sectionsByClass),
@@ -684,30 +663,11 @@ const MarksReport = () => {
         JSON.stringify({ classId, sectionId, exams: selectedExams, sort, passPercentage, showMissing })
       );
     } catch {
-      /* storage full / disabled */
+      /* storage disabled */
     }
   }, [classId, sectionId, selectedExams, sort, passPercentage, showMissing]);
 
-  const toastTimer = useRef(null);
-  const showToast = useCallback((message, isError = false) => {
-    setToast({ message, isError });
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
-  }, []);
-  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
-
-  // Debounce pass-mark typing.
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const value = Number(passInput);
-      if (passInput !== '' && !Number.isNaN(value) && value >= 0 && value <= 100) {
-        setPassPercentage(value);
-      }
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [passInput]);
-
-  // Load the exams that have marks for this class / section.
+  // Exams that have marks for this class / section.
   useEffect(() => {
     setSelectedExams(null);
     setReport(null);
@@ -721,7 +681,7 @@ const MarksReport = () => {
       .then((data) => {
         setExamsData(data);
         const names = (data.exams || []).map((e) => e.name);
-        // Restore a remembered selection once; otherwise default to the latest exam.
+        // Restore the remembered selection once; otherwise default to the latest exam.
         const remembered = pendingExams.current;
         pendingExams.current = null;
         if (Array.isArray(remembered)) {
@@ -781,124 +741,245 @@ const MarksReport = () => {
 
   const handleExamsChange = (event) => {
     const next = event.target.value || [];
-    // Selecting every exam is the same as "All exams".
     setSelectedExams(next.length === exams.length ? [] : next);
   };
 
-  const handleExcel = async () => {
-    setDownloading('xlsx');
-    try {
-      const filename = await downloadMarksExcel(query, { schoolName });
-      showToast(`Downloaded ${filename}`);
-    } catch (err) {
-      showToast(await formatMarksReportError(err, 'Excel download failed.'), true);
-    } finally {
-      setDownloading(null);
+  const openDialog = () => {
+    setPassInput(String(passPercentage));
+    setDownloadError('');
+    setDialogOpen(true);
+  };
+
+  const handlePassBlur = () => {
+    const value = Number(passInput);
+    if (passInput !== '' && !Number.isNaN(value) && value >= 0 && value <= 100) {
+      setPassPercentage(value);
+    } else {
+      setPassInput(String(passPercentage));
     }
   };
 
-  const handlePdf = () => {
-    if (!report) return;
-    setDownloading('pdf');
-    setTimeout(() => {
-      try {
-        const filename = downloadMarksPdf(report, { schoolName });
-        showToast(`Downloaded ${filename}`);
-      } catch (err) {
-        console.error('PDF generation failed', err);
-        showToast('PDF generation failed.', true);
-      } finally {
-        setDownloading(null);
+  const handleDownload = useCallback(async () => {
+    const value = Number(passInput);
+    if (passInput === '' || Number.isNaN(value) || value < 0 || value > 100) {
+      setDownloadError('Pass mark must be between 0 and 100.');
+      return;
+    }
+    setDownloading(true);
+    setDownloadError('');
+    const downloadQuery = { ...query, passPercentage: value };
+    setPassPercentage(value);
+    try {
+      if (exportType === 'excel') {
+        await downloadMarksExcel(downloadQuery, { schoolName });
+      } else {
+        // Build the PDF from fresh data so it always matches the chosen options.
+        const data = await fetchMarksReport(downloadQuery);
+        downloadMarksPdf(data, { schoolName });
       }
-    }, 30);
-  };
+      setDialogOpen(false);
+    } catch (err) {
+      console.error('Marks download failed', err);
+      setDownloadError(await formatMarksReportError(err, 'Download failed. Please try again.'));
+    } finally {
+      setDownloading(false);
+    }
+  }, [exportType, passInput, query, schoolName]);
 
   const showSection = !sectionId;
   const activeExam = report?.exams.find((e) => e.name === activeTab);
   const isSummary = activeTab === SUMMARY_TAB && report?.exams.length > 1;
-  const canDownload = Boolean(report?.exams.length && !reportLoading && !downloading);
+  const canDownload = Boolean(report?.exams.length);
 
   const className = classes.find((c) => String(c.id) === String(classId))?.name || '';
   const sectionName = classSections.find((s) => String(s.id) === String(sectionId))?.name || '';
-  const scopeText = className ? `${className}${sectionName ? ` - ${sectionName}` : ' · All sections'}` : '';
+  const scopeText = className ? `${className}${sectionName ? ` - ${sectionName}` : ' (all sections)'}` : '';
 
   const needle = search.trim().toLowerCase();
-  const matches = (row) =>
-    !needle ||
-    [row.name, row.admission_no, row.roll_number].some((v) => String(v || '').toLowerCase().includes(needle));
-  const examRows = useMemo(
-    () => (activeExam ? activeExam.students.filter(matches) : []),
-    [activeExam, needle] // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const summaryRows = useMemo(
-    () => (report ? report.summary.students.filter(matches) : []),
-    [report, needle] // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const examRows = useMemo(() => {
+    const list = activeExam?.students || [];
+    if (!needle) return list;
+    return list.filter((r) =>
+      [r.name, r.admission_no, r.roll_number].some((v) => String(v || '').toLowerCase().includes(needle))
+    );
+  }, [activeExam, needle]);
+  const summaryRows = useMemo(() => {
+    const list = report?.summary.students || [];
+    if (!needle) return list;
+    return list.filter((r) =>
+      [r.name, r.admission_no, r.roll_number].some((v) => String(v || '').toLowerCase().includes(needle))
+    );
+  }, [report, needle]);
 
   const examOptions = exams.map((exam) => ({
     value: exam.name,
-    label: `${prettyExam(exam.name)}  ·  ${formatReportDate(exam.last_date)}`,
+    label: `${prettyExam(exam.name)} · ${formatReportDate(exam.last_date)}`,
   }));
 
-  const renderStats = () => {
+  const renderSummaryLine = () => {
+    if (!report) return null;
     if (isSummary) {
       const top = report.summary.students.find((s) => s.rank === 1);
       return (
-        <Stats>
-          <Stat>Exams <b>{report.summary.exams.length}</b></Stat>
-          <Stat>Students <b>{report.summary.students.filter((s) => s.exams_appeared).length}</b></Stat>
-          {top && <Stat>Overall topper <b title={top.name}>{top.name} · {fmt(top.average_percentage)}%</b></Stat>}
-        </Stats>
+        <Summary>
+          <b>{report.summary.exams.length} exams</b> · {scopeText}
+          {top && (
+            <>
+              {' '}· Overall topper <b>{top.name}</b> ({fmt(top.average_percentage)}%)
+            </>
+          )}
+        </Summary>
       );
     }
     if (!activeExam) return null;
     const { stats } = activeExam;
-    const totalStudents = examsData?.students_count ?? stats.total_students;
     return (
-      <Stats>
-        <Stat>Date <b>{formatReportDate(activeExam.date)}</b></Stat>
-        <Stat>With marks <b>{stats.appeared + stats.absent} / {totalStudents}</b></Stat>
-        <Stat $color="#1e7a43">Passed <b>{stats.passed}</b></Stat>
-        <Stat $color="#c62828">Failed <b>{stats.failed}</b></Stat>
-        <Stat>Class avg <b>{fmt(stats.average_percentage)}%</b></Stat>
+      <Summary>
+        <b>{prettyExam(activeExam.name)}</b> · {formatReportDate(activeExam.date)} · {scopeText} ·{' '}
+        <b>{stats.appeared + stats.absent}</b>/{examsData?.students_count ?? stats.total_students} with marks ·{' '}
+        <b className="pass">{stats.passed} passed</b> · <b className="fail">{stats.failed} failed</b> · Avg{' '}
+        <b>{fmt(stats.average_percentage)}%</b>
         {stats.highest && (
-          <Stat>Topper <b title={stats.highest.name}>{stats.highest.name} · {fmt(stats.highest.percentage)}%</b></Stat>
+          <>
+            {' '}· Topper <b>{stats.highest.name}</b>
+          </>
         )}
-      </Stats>
+      </Summary>
     );
   };
 
-  const renderBody = () => {
+  const renderContent = () => {
     if (!classId) {
       return (
-        <Empty>
-          <b>Select a class to get started</b>
-          Choose a class and section above to see marks for every exam.
-        </Empty>
+        <EmptyState>
+          Select a class
+          <p>Choose a class and section to view marks.</p>
+        </EmptyState>
       );
     }
-    if (examsLoading) return <Empty><Spinner /></Empty>;
+    if (examsLoading || (exams.length && !report)) return <LoadingRows />;
     if (examsData && !exams.length) {
       return (
-        <Empty>
-          <b>No marks yet</b>
-          Nothing has been uploaded for {scopeText}.
-        </Empty>
+        <EmptyState>
+          No marks found
+          <p>No marks have been uploaded for {scopeText} yet.</p>
+        </EmptyState>
       );
     }
-    if (!report) return <Empty><Spinner /></Empty>;
+    if (!report) return null;
+    if (reportLoading) return <LoadingRows />;
 
     const rowsShown = isSummary ? summaryRows.length : examRows.length;
-    return (
-      <>
-        <PreviewHead>
+    if (!rowsShown) {
+      return (
+        <EmptyState>
+          No students found
+          <p>{needle ? 'Try a different search.' : 'No student has marks for this exam.'}</p>
+        </EmptyState>
+      );
+    }
+    return isSummary ? (
+      <SummaryTable summary={report.summary} rows={summaryRows} showSection={showSection} />
+    ) : (
+      activeExam && <ExamTable exam={activeExam} rows={examRows} showSection={showSection} />
+    );
+  };
+
+  return (
+    <Container>
+      <TopBar>
+        <ToolbarLeft>
+          <SearchBar>
+            <FiSearch />
+            <input
+              type="search"
+              placeholder="Search students"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              autoComplete="off"
+            />
+            {search && (
+              <button type="button" aria-label="Clear search" onClick={() => setSearch('')}>
+                <FiX />
+              </button>
+            )}
+          </SearchBar>
+          <BrandSelect
+            aria-label="Class"
+            placeholder={mastersLoading ? 'Loading…' : 'Select Class'}
+            value={String(classId)}
+            onChange={(event) => {
+              setClassId(event.target.value);
+              setSectionId('');
+            }}
+            disabled={mastersLoading}
+            options={classes.map((cls) => ({ value: String(cls.id), label: cls.name }))}
+          />
+          <BrandSelect
+            aria-label="Section"
+            placeholder="All Sections"
+            value={String(sectionId)}
+            onChange={(event) => setSectionId(event.target.value)}
+            disabled={!classId}
+            options={[
+              { value: '', label: 'All Sections' },
+              ...classSections.map((section) => ({
+                value: String(section.id),
+                label: getSectionDisplayLabel(section, classSections),
+              })),
+            ]}
+          />
+          <ExamSelectWrap>
+            <BrandSelect
+              multiple
+              aria-label="Exams"
+              placeholder={exams.length ? 'All Exams' : 'Select Exam'}
+              value={selectedExams || []}
+              onChange={handleExamsChange}
+              disabled={!exams.length}
+              options={examOptions}
+            />
+          </ExamSelectWrap>
+          <BrandSelect
+            aria-label="Sort order"
+            value={sort}
+            onChange={(event) => setSort(event.target.value)}
+            options={SORT_OPTIONS}
+          />
+        </ToolbarLeft>
+        <CircleIconButton
+          type="button"
+          onClick={openDialog}
+          disabled={!canDownload}
+          title="Download marks"
+          aria-label="Download marks"
+        >
+          <FiDownload size={20} strokeWidth={1.3} />
+        </CircleIconButton>
+      </TopBar>
+
+      {error && (
+        <ErrorMessage>
+          <FiX size={20} />
+          {error}
+          <RetryButton
+            type="button"
+            onClick={() => (examsData ? setReportReload((k) => k + 1) : setExamsReload((k) => k + 1))}
+          >
+            <FiRefreshCw size={16} /> Retry
+          </RetryButton>
+        </ErrorMessage>
+      )}
+
+      {report && (
+        <InfoRow>
           {report.exams.length > 1 ? (
-            <Tabs>
-              <Tab type="button" $active={isSummary} onClick={() => setActiveTab(SUMMARY_TAB)}>
+            <ExamTabs>
+              <ExamTab type="button" $active={isSummary} onClick={() => setActiveTab(SUMMARY_TAB)}>
                 Summary
-              </Tab>
+              </ExamTab>
               {report.exams.map((exam) => (
-                <Tab
+                <ExamTab
                   key={exam.name}
                   type="button"
                   title={exam.name}
@@ -906,164 +987,87 @@ const MarksReport = () => {
                   onClick={() => setActiveTab(exam.name)}
                 >
                   {prettyExam(exam.name)}
-                </Tab>
+                </ExamTab>
               ))}
-            </Tabs>
+            </ExamTabs>
           ) : (
-            <PreviewTitle>
-              {activeExam ? prettyExam(activeExam.name) : ''}
-              <small>{scopeText}</small>
-              {reportLoading && <Spinner style={{ marginLeft: 8, verticalAlign: 'middle' }} />}
-            </PreviewTitle>
+            renderSummaryLine()
           )}
-          <SearchBox>
-            <FiSearch />
-            <input
-              placeholder="Search name, adm no, roll"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            {search && (
-              <button type="button" aria-label="Clear search" onClick={() => setSearch('')}>
-                <FiX />
-              </button>
-            )}
-          </SearchBox>
-        </PreviewHead>
-
-        {renderStats()}
-
-        {rowsShown === 0 ? (
-          <Empty>
-            <b>No students found</b>
-            {needle ? 'Try a different search.' : 'No student has marks for this exam.'}
-          </Empty>
-        ) : isSummary ? (
-          <SummaryTable summary={report.summary} rows={summaryRows} showSection={showSection} />
-        ) : (
-          activeExam && <ExamTable exam={activeExam} rows={examRows} showSection={showSection} />
-        )}
-      </>
-    );
-  };
-
-  return (
-    <Page>
-      <Card>
-        <TopRow>
-          <PageTitle>Marks</PageTitle>
-          <Actions>
-            <Button $secondary type="button" onClick={handleExcel} disabled={!canDownload}>
-              {downloading === 'xlsx' ? <Spinner /> : <FiGrid />} Excel
-            </Button>
-            <Button type="button" onClick={handlePdf} disabled={!canDownload}>
-              {downloading === 'pdf' ? <Spinner /> : <FiFileText />} PDF
-            </Button>
-          </Actions>
-        </TopRow>
-
-        <Toolbar>
-          <Field>
-            <span>Class</span>
-            <BrandSelect
-              aria-label="Class"
-              placeholder={mastersLoading ? 'Loading…' : 'Select class'}
-              value={String(classId)}
-              onChange={(event) => {
-                setClassId(event.target.value);
-                setSectionId('');
-              }}
-              disabled={mastersLoading}
-              options={classes.map((cls) => ({ value: String(cls.id), label: cls.name }))}
-            />
-          </Field>
-          <Field>
-            <span>Section</span>
-            <BrandSelect
-              aria-label="Section"
-              placeholder={classId ? 'All sections' : 'Select class first'}
-              value={String(sectionId)}
-              onChange={(event) => setSectionId(event.target.value)}
-              disabled={!classId}
-              options={[
-                { value: '', label: 'All sections' },
-                ...classSections.map((section) => ({
-                  value: String(section.id),
-                  label: getSectionDisplayLabel(section, classSections),
-                })),
-              ]}
-            />
-          </Field>
-          <Field $wide>
-            <span>Exams{exams.length ? ` (${exams.length})` : ''}</span>
-            <BrandSelect
-              multiple
-              aria-label="Exams"
-              placeholder={!classId ? 'Select class first' : exams.length ? 'All exams' : 'No exams'}
-              value={selectedExams || []}
-              onChange={handleExamsChange}
-              disabled={!exams.length}
-              options={examOptions}
-            />
-          </Field>
-          <Field>
-            <span>Order</span>
-            <BrandSelect
-              aria-label="Sort order"
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-              options={SORT_OPTIONS}
-            />
-          </Field>
-          <Field>
-            <span>Pass mark</span>
-            <PassBox title="Minimum % in each subject to pass">
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={passInput}
-                onChange={(event) => setPassInput(event.target.value)}
-              />
-              %
-            </PassBox>
-          </Field>
-        </Toolbar>
-
-        {classId && exams.length > 0 && (
-          <MetaLine>
-            <span>
-              {selectedExams?.length === 0
-                ? `All ${exams.length} exams — Excel/PDF include a summary plus one page per exam`
-                : `${selectedExams?.length || 0} of ${exams.length} exams selected`}
-              {' · '}
-              {examsData?.students_count ?? 0} students in {scopeText}
-            </span>
-            <Toggle>
-              <input
-                type="checkbox"
-                checked={showMissing}
-                onChange={(event) => setShowMissing(event.target.checked)}
-              />
-              Include students without marks
-            </Toggle>
-          </MetaLine>
-        )}
-      </Card>
-
-      {error && (
-        <ErrorBox>
-          <span>{error}</span>
-          <Button $secondary type="button" onClick={() => (examsData ? setReportReload((k) => k + 1) : setExamsReload((k) => k + 1))}>
-            Retry
-          </Button>
-        </ErrorBox>
+        </InfoRow>
       )}
+      {report && report.exams.length > 1 && <InfoRow>{renderSummaryLine()}</InfoRow>}
 
-      <Card>{renderBody()}</Card>
+      {renderContent()}
 
-      {toast && <Toast $error={toast.isError}>{toast.message}</Toast>}
-    </Page>
+      <ExportDialog open={dialogOpen} onClose={() => !downloading && setDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontFamily: 'Roboto, sans-serif', fontSize: '1.2rem', color: '#333' }}>
+          Download Marks
+        </DialogTitle>
+        <DialogContent>
+          <DialogLabel>
+            {scopeText} ·{' '}
+            {selectedExams?.length
+              ? selectedExams.length === 1
+                ? prettyExam(selectedExams[0])
+                : `${selectedExams.length} exams`
+              : `All ${exams.length} exams`}
+          </DialogLabel>
+          <ExportOptions>
+            <ExportOption type="button" $active={exportType === 'excel'} onClick={() => setExportType('excel')}>
+              Excel
+            </ExportOption>
+            <ExportOption type="button" $active={exportType === 'pdf'} onClick={() => setExportType('pdf')}>
+              PDF
+            </ExportOption>
+          </ExportOptions>
+          <OptionRow>
+            <div>
+              Pass mark (%)
+              <small>Minimum in each subject to pass</small>
+            </div>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={passInput}
+              onChange={(event) => setPassInput(event.target.value)}
+              onBlur={handlePassBlur}
+            />
+          </OptionRow>
+          <OptionRow>
+            <div>
+              Include students without marks
+              <small>List every student in the section</small>
+            </div>
+            <input
+              type="checkbox"
+              checked={showMissing}
+              onChange={(event) => setShowMissing(event.target.checked)}
+            />
+          </OptionRow>
+          {downloadError && <DialogLabel style={{ color: '#d00000' }}>{downloadError}</DialogLabel>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialogOpen(false)} disabled={downloading}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleDownload}
+            variant="contained"
+            disabled={downloading}
+            startIcon={downloading ? <Spin size={16} /> : <FiDownload size={16} />}
+            sx={{
+              backgroundColor: 'var(--color-primary)',
+              color: 'var(--color-on-primary, #111)',
+              boxShadow: 'none',
+              '&:hover': { backgroundColor: 'var(--color-secondary)', boxShadow: 'none' },
+            }}
+          >
+            {downloading ? 'Preparing…' : 'Download'}
+          </Button>
+        </DialogActions>
+      </ExportDialog>
+    </Container>
   );
 };
 
