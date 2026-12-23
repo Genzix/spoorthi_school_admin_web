@@ -15,13 +15,13 @@ import {
 import { downloadMarksPdf, formatReportDate } from '../utils/marksReportPdf';
 
 const MOBILE = '768px';
-const SUMMARY_TAB = '__summary__';
-const STORAGE_KEY = 'marksReport.filters.v1';
+const ALL_EXAMS = '__all__';
+const STORAGE_KEY = 'marksReport.filters.v2';
 const SORT_OPTIONS = [
-  { value: 'rank', label: 'Sort by Rank' },
-  { value: 'roll', label: 'Sort by Roll No' },
-  { value: 'name', label: 'Sort by Name' },
-  { value: 'admission', label: 'Sort by Adm No' },
+  { value: 'rank', label: 'Sort: Rank' },
+  { value: 'roll', label: 'Sort: Roll No' },
+  { value: 'name', label: 'Sort: Name' },
+  { value: 'admission', label: 'Sort: Adm No' },
 ];
 
 const fmt = (value) => {
@@ -34,6 +34,22 @@ const fmt = (value) => {
 /** "1_Olympiad_Obj-III" → "1 Olympiad Obj-III" (display only; API keeps raw names). */
 const prettyExam = (name = '') => name.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
 
+const shortDate = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime())
+    ? String(value)
+    : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+};
+
+/** Colour band for a percentage, relative to the pass mark. */
+const band = (pct, pass) => {
+  if (pct === null || pct === undefined) return 'none';
+  if (pct < pass) return 'low';
+  if (pct >= 75) return 'high';
+  return 'mid';
+};
+
 const isAbort = (error) => error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED';
 
 const loadSaved = () => {
@@ -44,8 +60,12 @@ const loadSaved = () => {
   }
 };
 
+const matchesSearch = (row, needle) =>
+  !needle ||
+  [row.name, row.admission_no, row.roll_number].some((v) => String(v || '').toLowerCase().includes(needle));
+
 /* ------------------------------------------------------------------ */
-/* Styles — mirror the Students / Attendance pages                     */
+/* Styles — follow the Students / Attendance look, tightened up        */
 /* ------------------------------------------------------------------ */
 const pulse = keyframes`
   0% { opacity: 0.6; }
@@ -56,62 +76,73 @@ const spin = keyframes`to { transform: rotate(360deg); }`;
 
 const Container = styled.div`
   background-color: #efefef;
-  min-height: 100vh;
   width: 100%;
   box-sizing: border-box;
+  padding-bottom: 24px;
 `;
 
 const TopBar = styled.div`
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 15px;
+  gap: 12px;
   margin-top: 4vh;
-  margin-bottom: 2.5vh;
+  margin-bottom: 2vh;
+
+  @media (max-width: 1100px) {
+    flex-wrap: wrap;
+  }
 
   @media (max-width: ${MOBILE}) {
     margin-top: 0;
-    margin-bottom: 12px;
-    gap: 10px;
+    gap: 8px;
   }
 `;
 
-const ToolbarLeft = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  flex-wrap: wrap;
+const Filters = styled.div`
+  display: grid;
+  grid-template-columns: minmax(180px, 1.3fr) minmax(110px, 0.8fr) minmax(120px, 0.8fr) minmax(200px, 1.8fr) minmax(130px, 0.9fr);
+  gap: 12px;
   flex: 1;
   min-width: 0;
 
+  /* Make every BrandSelect fill its grid cell so the row lines up evenly. */
+  > div {
+    width: 100%;
+    min-width: 0;
+  }
+
+  @media (max-width: 1100px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    > :first-child { grid-column: 1 / -1; }
+  }
+
   @media (max-width: ${MOBILE}) {
     gap: 8px;
-    > * { flex: 1 1 45%; }
   }
 `;
 
 const SearchBar = styled.div`
   display: flex;
   align-items: center;
+  gap: 6px;
   background: white;
   border-radius: 5vw;
-  padding: 0 1rem;
+  padding: 0 14px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-  width: 100%;
-  max-width: 280px;
   height: 5.5vh;
   min-height: 40px;
   box-sizing: border-box;
+  color: #888;
 
   input {
     border: none;
     outline: none;
-    padding: 0.5rem;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     width: 100%;
+    min-width: 0;
     background: transparent;
     font-family: 'Roboto', sans-serif;
+    color: #111;
   }
 
   button {
@@ -123,19 +154,12 @@ const SearchBar = styled.div`
     padding: 0;
   }
 
-  @media (max-width: ${MOBILE}) {
-    max-width: none;
-    flex-basis: 100% !important;
-    border-radius: 10px;
+  &:focus-within {
+    box-shadow: 0 0 0 2px var(--color-primary-soft);
   }
-`;
-
-const ExamSelectWrap = styled.div`
-  min-width: 14vw;
-  max-width: 22vw;
 
   @media (max-width: ${MOBILE}) {
-    max-width: none;
+    border-radius: 10px;
   }
 `;
 
@@ -153,218 +177,281 @@ const CircleIconButton = styled.button`
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: background-color 0.2s, transform 0.15s;
 
   &:hover:not(:disabled) {
     background-color: var(--color-secondary);
   }
 
+  &:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+
   &:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 `;
 
-const InfoRow = styled.div`
+const StatsRow = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 2vh;
+  margin-bottom: 1.6vh;
 `;
 
-const ExamTabs = styled.div`
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  min-width: 0;
-  padding-bottom: 2px;
-`;
-
-const ExamTab = styled.button`
-  flex-shrink: 0;
-  padding: 1vh 1.2vw;
-  border-radius: 5vw;
-  border: none;
-  background: ${(p) => (p.$active ? 'var(--color-primary)' : '#ffffff')};
-  color: #000;
+const Chip = styled.div`
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  background: #fff;
+  border-radius: 999px;
+  padding: 7px 14px;
   font-family: 'Roboto', sans-serif;
-  font-size: 0.8vw;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: background 0.2s;
-
-  &:hover {
-    background: ${(p) => (p.$active ? 'var(--color-primary)' : 'var(--color-primary-light)')};
-  }
-
-  @media (max-width: ${MOBILE}) {
-    font-size: 13px;
-    padding: 8px 14px;
-  }
-`;
-
-const Summary = styled.div`
-  font-family: 'Roboto', sans-serif;
-  font-size: 0.8vw;
-  letter-spacing: 0.5px;
-  color: #555;
+  font-size: 0.75vw;
+  color: #666;
+  letter-spacing: 0.3px;
+  max-width: 100%;
 
   b {
-    color: #000;
+    color: ${(p) => p.$color || '#111'};
     font-weight: 500;
+    font-size: 0.82vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .pass { color: #1e7a43; }
-  .fail { color: #d00000; }
-
   @media (max-width: ${MOBILE}) {
-    font-size: 12px;
-    line-height: 1.6;
+    font-size: 11px;
+    padding: 6px 10px;
+    b { font-size: 12px; }
   }
 `;
 
-const TableContainer = styled.div`
-  background: #efefef;
-  overflow-x: auto;
+const ChipTitle = styled(Chip)`
+  background: transparent;
+  padding-left: 2px;
+  color: #111;
+  font-weight: 500;
+  font-size: 0.9vw;
 
-  &::-webkit-scrollbar { height: 8px; }
-  &::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
-  &::-webkit-scrollbar-thumb { background: var(--color-primary); border-radius: 4px; }
+  @media (max-width: ${MOBILE}) {
+    font-size: 14px;
+    width: 100%;
+  }
+`;
+
+const TableScroll = styled.div`
+  overflow: auto;
+  max-height: calc(100vh - 30vh);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+
+  &::-webkit-scrollbar { height: 8px; width: 8px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-thumb { background: #d6d6d6; border-radius: 4px; }
+  &::-webkit-scrollbar-thumb:hover { background: var(--color-primary); }
+
+  @media (max-width: ${MOBILE}) {
+    max-height: none;
+  }
 `;
 
 const Table = styled.table`
-  min-width: 100%;
   width: 100%;
-  border-collapse: collapse;
-`;
-
-const Th = styled.th`
-  background: #efefef;
-  padding: 1.8vh 0.6vw;
-  text-align: ${(p) => (p.$left ? 'left' : 'center')};
+  border-collapse: separate;
+  border-spacing: 0;
   font-family: 'Roboto', sans-serif;
-  font-size: 0.8vw;
-  letter-spacing: 0.7px;
-  font-weight: 400;
-  color: #000;
-  border-bottom: 1px solid #a7a7a7;
-  white-space: nowrap;
-  ${(p) => p.$left && 'padding-left: 16px;'}
+  font-size: 0.78vw;
+  letter-spacing: 0.4px;
 
-  small {
-    display: block;
-    color: #777;
-    font-size: 0.65vw;
+  th, td {
+    padding: 1.1vh 0.8vw;
+    text-align: center;
+    border-bottom: 1px solid #eeeeee;
+    white-space: nowrap;
+    background: #fff;
   }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f7f7f7;
+    color: #444;
+    font-weight: 500;
+    font-size: 0.72vw;
+    vertical-align: bottom;
+    border-bottom: 1px solid #e2e2e2;
+  }
+
+  /* Sticky student column */
+  .student {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    text-align: left;
+    padding-left: 1vw;
+    min-width: 15vw;
+    box-shadow: 1px 0 0 #eeeeee;
+  }
+  thead .student { z-index: 3; }
+
+  tbody tr:hover td { background: var(--color-row-hover); }
+  tbody tr:last-child td { border-bottom: none; }
+
+  .muted { color: #b5b5b5; }
+  .fail { color: #d00000; font-weight: 500; }
+  .absent { color: #a0a0a0; font-style: italic; }
+  .strong { font-weight: 600; color: #111; }
 
   @media (max-width: ${MOBILE}) {
     font-size: 12px;
+    th, td { padding: 9px 10px; }
+    thead th { font-size: 11px; }
+    .student { min-width: 160px; }
+  }
+`;
+
+const ExamHead = styled.button`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0 auto;
+  width: 7.5vw;
+  min-width: 96px;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  white-space: normal;
+
+  span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.3;
+  }
+
+  small {
+    color: #999;
+    font-weight: 400;
+    font-size: 0.62vw;
+  }
+
+  &:hover span {
+    color: #000;
+    text-decoration: underline;
+    text-decoration-color: var(--color-primary);
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: ${MOBILE}) {
     small { font-size: 10px; }
   }
 `;
 
-const Tr = styled.tr`
-  border-bottom: 1px solid #a7a7a7;
-  transition: background-color 0.2s;
-
-  &:hover {
-    background-color: var(--color-row-hover);
-  }
-
-  &:last-child {
-    border-bottom: none;
-  }
-`;
-
-const Td = styled.td`
-  padding: 1.6vh 0.6vw;
-  text-align: ${(p) => (p.$left ? 'left' : 'center')};
-  color: ${(p) => p.$color || '#000'};
-  font-family: 'Roboto', sans-serif;
-  font-size: 0.8vw;
-  letter-spacing: 0.7px;
-  font-weight: ${(p) => (p.$bold ? 500 : 400)};
-  font-style: ${(p) => (p.$italic ? 'italic' : 'normal')};
-  vertical-align: middle;
-  white-space: nowrap;
-  ${(p) => p.$left && 'padding-left: 16px;'}
+const SubHead = styled.small`
+  display: block;
+  color: #999;
+  font-weight: 400;
+  font-size: 0.62vw;
 
   @media (max-width: ${MOBILE}) {
-    font-size: 12px;
-    padding: 10px 8px;
+    font-size: 10px;
   }
 `;
 
 const StudentInfo = styled.div`
   display: flex;
   align-items: center;
-  gap: 0.8vw;
+  gap: 10px;
   min-width: 0;
 `;
 
 const Avatar = styled.div`
-  width: 5.2vh;
-  height: 5.2vh;
-  min-width: 34px;
-  min-height: 34px;
-  border-radius: 0.7vw;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background-color: var(--color-primary);
   color: var(--color-on-primary, #111111);
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: 'Comfortaa', sans-serif;
-  font-size: 1vw;
+  font-size: 13px;
   font-weight: 700;
   flex-shrink: 0;
-
-  @media (max-width: ${MOBILE}) {
-    border-radius: 8px;
-    font-size: 14px;
-  }
 `;
 
 const StudentText = styled.div`
   display: flex;
   flex-direction: column;
   min-width: 0;
+  line-height: 1.3;
+  color: #111;
 
   span {
-    color: #777;
-    font-size: 0.7vw;
+    color: #8a8a8a;
+    font-size: 0.66vw;
   }
 
   @media (max-width: ${MOBILE}) {
-    span { font-size: 11px; }
+    span { font-size: 10.5px; }
   }
 `;
 
+const Pct = styled.span`
+  display: inline-block;
+  min-width: 44px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 500;
+  background: ${(p) => ({ high: '#E7F7EC', mid: '#FFF6DB', low: '#FDECEA' }[p.$band] || 'transparent')};
+  color: ${(p) => ({ high: '#1E7A43', mid: '#8A6100', low: '#C62828' }[p.$band] || '#b5b5b5')};
+`;
+
+const RankBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  font-weight: 600;
+  background: ${(p) => ({ 1: '#FFE48A', 2: '#E6EAF0', 3: '#F4DCC6' }[p.$rank] || 'transparent')};
+`;
+
 const StatusBadge = styled.span`
-  padding: 0.8vh 0.8vw;
-  border-radius: 1vw;
-  background: ${(p) => ({ Pass: '#BEFFB6', Fail: '#FEA592' }[p.$status] || '#E0E0E0')};
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: ${(p) => ({ Pass: '#BEFFB6', Fail: '#FEA592' }[p.$status] || '#EAEAEA')};
   color: #000;
-  font-family: 'Roboto', sans-serif;
-  font-size: 0.75vw;
-  letter-spacing: 0.5px;
+  font-size: 0.72vw;
+  letter-spacing: 0.4px;
   display: inline-block;
 
   @media (max-width: ${MOBILE}) {
     font-size: 11px;
-    padding: 4px 10px;
-    border-radius: 10px;
   }
 `;
 
 const SkeletonRow = styled.div`
   width: 100%;
-  height: 64px;
+  height: 52px;
   background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
   background-size: 200% 100%;
   animation: ${pulse} 1.5s ease-in-out infinite;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   border-radius: 8px;
 `;
 
@@ -374,7 +461,7 @@ const EmptyState = styled.div`
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 48px 24px 96px;
+  padding: 64px 24px 96px;
   text-align: center;
   font-family: 'Comfortaa', sans-serif;
   font-weight: 700;
@@ -391,7 +478,7 @@ const EmptyState = styled.div`
 `;
 
 const ErrorMessage = styled.div`
-  padding: 16px 20px;
+  padding: 14px 20px;
   background-color: #fea592;
   color: white;
   border-radius: 8px;
@@ -432,28 +519,32 @@ const DialogLabel = styled.div`
   font-family: 'Roboto', sans-serif;
   font-size: 0.9rem;
   color: #555;
-  margin: 4px 0 10px;
+  margin: 4px 0 14px;
 `;
 
 const ExportOptions = styled.div`
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 `;
 
 const ExportOption = styled.button`
-  padding: 10px 22px;
-  background-color: ${(p) => (p.$active ? 'var(--color-primary)' : '#f5f5f5')};
-  color: ${(p) => (p.$active ? 'var(--color-on-primary, #111)' : '#333')};
-  border: none;
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px;
+  background-color: ${(p) => (p.$active ? 'var(--color-primary-light)' : '#f7f7f7')};
+  border: 1.5px solid ${(p) => (p.$active ? 'var(--color-primary)' : 'transparent')};
+  color: #111;
+  border-radius: 10px;
   cursor: pointer;
-  font-weight: 500;
   font-family: 'Roboto', sans-serif;
+  text-align: left;
 
-  &:hover {
-    background-color: ${(p) => (p.$active ? 'var(--color-secondary)' : '#e0e0e0')};
-  }
+  b { font-weight: 600; font-size: 0.95rem; }
+  span { font-size: 0.75rem; color: #666; }
 `;
 
 const OptionRow = styled.label`
@@ -492,10 +583,10 @@ const OptionRow = styled.label`
 `;
 
 /* ------------------------------------------------------------------ */
-/* Table rows                                                          */
+/* Tables                                                              */
 /* ------------------------------------------------------------------ */
 const StudentCell = ({ row, showSection }) => (
-  <Td $left>
+  <td className="student">
     <StudentInfo>
       <Avatar>{(row.name || '?').charAt(0).toUpperCase()}</Avatar>
       <StudentText>
@@ -507,97 +598,109 @@ const StudentCell = ({ row, showSection }) => (
         </span>
       </StudentText>
     </StudentInfo>
-  </Td>
+  </td>
 );
 
-const ExamTable = ({ exam, rows, showSection }) => (
-  <TableContainer>
+const ExamTable = ({ exam, rows, showSection, pass }) => (
+  <TableScroll>
     <Table>
       <thead>
         <tr>
-          <Th $left>Student</Th>
+          <th className="student">Student</th>
           {exam.subjects.map((s) => (
-            <Th key={s.name}>
+            <th key={s.name}>
               {s.name}
-              <small>/ {fmt(s.max_marks)}</small>
-            </Th>
+              <SubHead>out of {fmt(s.max_marks)}</SubHead>
+            </th>
           ))}
-          <Th>
-            Total<small>/ {fmt(exam.max_total)}</small>
-          </Th>
-          <Th>%</Th>
-          <Th>Rank</Th>
-          <Th>Result</Th>
+          <th>
+            Total<SubHead>out of {fmt(exam.max_total)}</SubHead>
+          </th>
+          <th>%</th>
+          <th>Rank</th>
+          <th>Result</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => {
           const missing = row.status === 'no_record';
           return (
-            <Tr key={row.student_id}>
+            <tr key={row.student_id}>
               <StudentCell row={row} showSection={showSection} />
               {exam.subjects.map((s) => {
                 const cell = row.marks?.[s.name];
-                if (!cell) return <Td key={s.name} $color="#999">-</Td>;
-                if (cell.absent) return <Td key={s.name} $color="#999" $italic>AB</Td>;
+                if (!cell) return <td key={s.name} className="muted">–</td>;
+                if (cell.absent) return <td key={s.name} className="absent">AB</td>;
                 return (
-                  <Td key={s.name} $color={cell.passed ? '#000' : '#d00000'} $bold={!cell.passed}>
+                  <td key={s.name} className={cell.passed ? '' : 'fail'}>
                     {fmt(cell.marks)}
-                  </Td>
+                  </td>
                 );
               })}
-              <Td $bold>{missing ? '-' : fmt(row.obtained)}</Td>
-              <Td>{missing ? '-' : fmt(row.percentage)}</Td>
-              <Td $bold={row.rank && row.rank <= 3}>{row.rank ?? '-'}</Td>
-              <Td>
+              <td className="strong">{missing ? '–' : fmt(row.obtained)}</td>
+              <td>
+                {missing ? <span className="muted">–</span> : <Pct $band={band(row.percentage, pass)}>{fmt(row.percentage)}</Pct>}
+              </td>
+              <td>{row.rank ? <RankBadge $rank={row.rank}>{row.rank}</RankBadge> : <span className="muted">–</span>}</td>
+              <td>
                 <StatusBadge $status={row.result}>{missing ? 'No marks' : row.result}</StatusBadge>
-              </Td>
-            </Tr>
+              </td>
+            </tr>
           );
         })}
       </tbody>
     </Table>
-  </TableContainer>
+  </TableScroll>
 );
 
-const SummaryTable = ({ summary, rows, showSection }) => (
-  <TableContainer>
+const SummaryTable = ({ summary, rows, showSection, pass, onOpenExam }) => (
+  <TableScroll>
     <Table>
       <thead>
         <tr>
-          <Th $left>Student</Th>
+          <th className="student">Student</th>
           {summary.exams.map((e) => (
-            <Th key={e.name} title={e.name}>
-              {prettyExam(e.name)}
-              <small>%</small>
-            </Th>
+            <th key={e.name}>
+              <ExamHead type="button" title={`${e.name} — open this exam`} onClick={() => onOpenExam(e.name)}>
+                <span>{prettyExam(e.name)}</span>
+                <small>{shortDate(e.date)}</small>
+              </ExamHead>
+            </th>
           ))}
-          <Th>Average %</Th>
-          <Th>Rank</Th>
+          <th>Exams</th>
+          <th>Average</th>
+          <th>Rank</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((s) => (
-          <Tr key={s.student_id}>
+          <tr key={s.student_id}>
             <StudentCell row={s} showSection={showSection} />
             {summary.exams.map((e) => {
               const entry = s.exams?.[e.name];
-              if (!entry || entry.status === 'no_record') return <Td key={e.name} $color="#999">-</Td>;
-              if (entry.status === 'absent') return <Td key={e.name} $color="#999" $italic>AB</Td>;
-              return <Td key={e.name}>{fmt(entry.percentage)}</Td>;
+              if (!entry || entry.status === 'no_record') return <td key={e.name} className="muted">–</td>;
+              if (entry.status === 'absent') return <td key={e.name} className="absent">AB</td>;
+              return <td key={e.name}>{fmt(entry.percentage)}</td>;
             })}
-            <Td $bold>{fmt(s.average_percentage)}</Td>
-            <Td $bold={s.rank && s.rank <= 3}>{s.rank ?? '-'}</Td>
-          </Tr>
+            <td className="muted">{s.exams_appeared}/{summary.exams.length}</td>
+            <td>
+              {s.average_percentage === null ? (
+                <span className="muted">–</span>
+              ) : (
+                <Pct $band={band(s.average_percentage, pass)}>{fmt(s.average_percentage)}</Pct>
+              )}
+            </td>
+            <td>{s.rank ? <RankBadge $rank={s.rank}>{s.rank}</RankBadge> : <span className="muted">–</span>}</td>
+          </tr>
         ))}
       </tbody>
     </Table>
-  </TableContainer>
+  </TableScroll>
 );
 
 const LoadingRows = () => (
   <div>
-    {[...Array(6)].map((_, i) => (
+    {[...Array(7)].map((_, i) => (
       <SkeletonRow key={i} />
     ))}
   </div>
@@ -614,19 +717,18 @@ const MarksReport = () => {
   const saved = useRef(loadSaved()).current;
   const [classId, setClassId] = useState(saved.classId || '');
   const [sectionId, setSectionId] = useState(saved.sectionId || '');
-  // null = not chosen yet (wait for exam list); [] = all exams.
-  const [selectedExams, setSelectedExams] = useState(null);
+  // '' = not chosen yet (waiting for exam list); ALL_EXAMS = summary of every exam.
+  const [exam, setExam] = useState('');
   const [sort, setSort] = useState(saved.sort || 'rank');
   const [passPercentage, setPassPercentage] = useState(saved.passPercentage ?? 35);
   const [showMissing, setShowMissing] = useState(saved.showMissing ?? false);
-  const pendingExams = useRef(saved.exams || null);
+  const pendingExam = useRef(saved.exam || null);
 
   const [examsData, setExamsData] = useState(null);
   const [examsLoading, setExamsLoading] = useState(false);
   const [report, setReport] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('');
   const [search, setSearch] = useState('');
   const [examsReload, setExamsReload] = useState(0);
   const [reportReload, setReportReload] = useState(0);
@@ -660,16 +762,16 @@ const MarksReport = () => {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ classId, sectionId, exams: selectedExams, sort, passPercentage, showMissing })
+        JSON.stringify({ classId, sectionId, exam, sort, passPercentage, showMissing })
       );
     } catch {
       /* storage disabled */
     }
-  }, [classId, sectionId, selectedExams, sort, passPercentage, showMissing]);
+  }, [classId, sectionId, exam, sort, passPercentage, showMissing]);
 
   // Exams that have marks for this class / section.
   useEffect(() => {
-    setSelectedExams(null);
+    setExam('');
     setReport(null);
     setExamsData(null);
     setError('');
@@ -681,17 +783,14 @@ const MarksReport = () => {
       .then((data) => {
         setExamsData(data);
         const names = (data.exams || []).map((e) => e.name);
-        // Restore the remembered selection once; otherwise default to the latest exam.
-        const remembered = pendingExams.current;
-        pendingExams.current = null;
-        if (Array.isArray(remembered)) {
-          const valid = remembered.filter((n) => names.includes(n));
-          if (remembered.length === 0 || valid.length) {
-            setSelectedExams(valid);
-            return;
-          }
+        // Restore the remembered exam once; otherwise default to the latest one.
+        const remembered = pendingExam.current;
+        pendingExam.current = null;
+        if ((remembered === ALL_EXAMS && names.length > 1) || names.includes(remembered)) {
+          setExam(remembered);
+        } else {
+          setExam(names[0] || ALL_EXAMS);
         }
-        setSelectedExams(names.length ? [names[0]] : []);
       })
       .catch(async (err) => {
         if (!isAbort(err)) setError(await formatMarksReportError(err, 'Could not load exams.'));
@@ -706,17 +805,17 @@ const MarksReport = () => {
     () => ({
       classId,
       sectionId,
-      exams: selectedExams || [],
+      exams: exam && exam !== ALL_EXAMS ? [exam] : [],
       sort,
       passPercentage,
       includeMissing: showMissing,
     }),
-    [classId, sectionId, selectedExams, sort, passPercentage, showMissing]
+    [classId, sectionId, exam, sort, passPercentage, showMissing]
   );
 
   // Live preview.
   useEffect(() => {
-    if (!classId || !exams.length || selectedExams === null) return undefined;
+    if (!classId || !exams.length || !exam) return undefined;
     const controller = new AbortController();
     setReportLoading(true);
     setError('');
@@ -729,20 +828,7 @@ const MarksReport = () => {
         if (!controller.signal.aborted) setReportLoading(false);
       });
     return () => controller.abort();
-  }, [query, exams.length, classId, selectedExams, reportReload]);
-
-  // Keep the active tab valid as the report changes.
-  useEffect(() => {
-    if (!report) return;
-    const names = report.exams.map((e) => e.name);
-    const validTabs = report.exams.length > 1 ? [SUMMARY_TAB, ...names] : names;
-    if (!validTabs.includes(activeTab)) setActiveTab(validTabs[0] || '');
-  }, [report, activeTab]);
-
-  const handleExamsChange = (event) => {
-    const next = event.target.value || [];
-    setSelectedExams(next.length === exams.length ? [] : next);
-  };
+  }, [query, exams.length, classId, exam, reportReload]);
 
   const openDialog = () => {
     setPassInput(String(passPercentage));
@@ -786,65 +872,65 @@ const MarksReport = () => {
     }
   }, [exportType, passInput, query, schoolName]);
 
+  const isAll = exam === ALL_EXAMS;
   const showSection = !sectionId;
-  const activeExam = report?.exams.find((e) => e.name === activeTab);
-  const isSummary = activeTab === SUMMARY_TAB && report?.exams.length > 1;
-  const canDownload = Boolean(report?.exams.length);
+  const activeExam = !isAll ? report?.exams.find((e) => e.name === exam) : null;
+  const canDownload = Boolean(report?.exams.length && !reportLoading);
 
   const className = classes.find((c) => String(c.id) === String(classId))?.name || '';
   const sectionName = classSections.find((s) => String(s.id) === String(sectionId))?.name || '';
-  const scopeText = className ? `${className}${sectionName ? ` - ${sectionName}` : ' (all sections)'}` : '';
+  const scopeText = className ? `${className}${sectionName ? ` - ${sectionName}` : ' · All sections'}` : '';
 
   const needle = search.trim().toLowerCase();
-  const examRows = useMemo(() => {
-    const list = activeExam?.students || [];
-    if (!needle) return list;
-    return list.filter((r) =>
-      [r.name, r.admission_no, r.roll_number].some((v) => String(v || '').toLowerCase().includes(needle))
-    );
-  }, [activeExam, needle]);
-  const summaryRows = useMemo(() => {
-    const list = report?.summary.students || [];
-    if (!needle) return list;
-    return list.filter((r) =>
-      [r.name, r.admission_no, r.roll_number].some((v) => String(v || '').toLowerCase().includes(needle))
-    );
-  }, [report, needle]);
+  const examRows = useMemo(
+    () => (activeExam?.students || []).filter((r) => matchesSearch(r, needle)),
+    [activeExam, needle]
+  );
+  const summaryRows = useMemo(
+    () => (isAll && report ? report.summary.students : []).filter((r) => matchesSearch(r, needle)),
+    [isAll, report, needle]
+  );
 
-  const examOptions = exams.map((exam) => ({
-    value: exam.name,
-    label: `${prettyExam(exam.name)} · ${formatReportDate(exam.last_date)}`,
-  }));
+  const examOptions = [
+    ...(exams.length > 1 ? [{ value: ALL_EXAMS, label: `All exams · summary (${exams.length})` }] : []),
+    ...exams.map((e) => ({
+      value: e.name,
+      label: `${prettyExam(e.name)} · ${shortDate(e.last_date)}`,
+    })),
+  ];
 
-  const renderSummaryLine = () => {
-    if (!report) return null;
-    if (isSummary) {
+  const renderStats = () => {
+    if (!report || reportLoading) return null;
+    if (isAll) {
       const top = report.summary.students.find((s) => s.rank === 1);
       return (
-        <Summary>
-          <b>{report.summary.exams.length} exams</b> · {scopeText}
-          {top && (
-            <>
-              {' '}· Overall topper <b>{top.name}</b> ({fmt(top.average_percentage)}%)
-            </>
-          )}
-        </Summary>
+        <StatsRow>
+          <ChipTitle>All exams · {scopeText}</ChipTitle>
+          <Chip>Exams <b>{report.summary.exams.length}</b></Chip>
+          <Chip>Students <b>{report.summary.students.length}</b></Chip>
+          {top && <Chip title={top.name}>Topper <b>{top.name} · {fmt(top.average_percentage)}%</b></Chip>}
+        </StatsRow>
       );
     }
     if (!activeExam) return null;
     const { stats } = activeExam;
     return (
-      <Summary>
-        <b>{prettyExam(activeExam.name)}</b> · {formatReportDate(activeExam.date)} · {scopeText} ·{' '}
-        <b>{stats.appeared + stats.absent}</b>/{examsData?.students_count ?? stats.total_students} with marks ·{' '}
-        <b className="pass">{stats.passed} passed</b> · <b className="fail">{stats.failed} failed</b> · Avg{' '}
-        <b>{fmt(stats.average_percentage)}%</b>
+      <StatsRow>
+        <ChipTitle title={activeExam.name}>
+          {prettyExam(activeExam.name)} · {formatReportDate(activeExam.date)}
+        </ChipTitle>
+        <Chip>
+          With marks <b>{stats.appeared + stats.absent}/{examsData?.students_count ?? stats.total_students}</b>
+        </Chip>
+        <Chip $color="#1e7a43">Passed <b>{stats.passed}</b></Chip>
+        <Chip $color="#c62828">Failed <b>{stats.failed}</b></Chip>
+        <Chip>Average <b>{fmt(stats.average_percentage)}%</b></Chip>
         {stats.highest && (
-          <>
-            {' '}· Topper <b>{stats.highest.name}</b>
-          </>
+          <Chip title={stats.highest.name}>
+            Topper <b>{stats.highest.name} · {fmt(stats.highest.percentage)}%</b>
+          </Chip>
         )}
-      </Summary>
+      </StatsRow>
     );
   };
 
@@ -857,7 +943,7 @@ const MarksReport = () => {
         </EmptyState>
       );
     }
-    if (examsLoading || (exams.length && !report)) return <LoadingRows />;
+    if (examsLoading || reportLoading || (exams.length && !report)) return <LoadingRows />;
     if (examsData && !exams.length) {
       return (
         <EmptyState>
@@ -867,9 +953,8 @@ const MarksReport = () => {
       );
     }
     if (!report) return null;
-    if (reportLoading) return <LoadingRows />;
 
-    const rowsShown = isSummary ? summaryRows.length : examRows.length;
+    const rowsShown = isAll ? summaryRows.length : examRows.length;
     if (!rowsShown) {
       return (
         <EmptyState>
@@ -878,22 +963,30 @@ const MarksReport = () => {
         </EmptyState>
       );
     }
-    return isSummary ? (
-      <SummaryTable summary={report.summary} rows={summaryRows} showSection={showSection} />
+    return isAll ? (
+      <SummaryTable
+        summary={report.summary}
+        rows={summaryRows}
+        showSection={showSection}
+        pass={passPercentage}
+        onOpenExam={setExam}
+      />
     ) : (
-      activeExam && <ExamTable exam={activeExam} rows={examRows} showSection={showSection} />
+      activeExam && <ExamTable exam={activeExam} rows={examRows} showSection={showSection} pass={passPercentage} />
     );
   };
+
+  const examLabel = isAll ? `All ${exams.length} exams (summary + each exam)` : prettyExam(exam);
 
   return (
     <Container>
       <TopBar>
-        <ToolbarLeft>
+        <Filters>
           <SearchBar>
             <FiSearch />
             <input
-              type="search"
-              placeholder="Search students"
+              type="text"
+              placeholder="Search name, adm no, roll"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               autoComplete="off"
@@ -906,7 +999,7 @@ const MarksReport = () => {
           </SearchBar>
           <BrandSelect
             aria-label="Class"
-            placeholder={mastersLoading ? 'Loading…' : 'Select Class'}
+            placeholder={mastersLoading ? 'Loading…' : 'Class'}
             value={String(classId)}
             onChange={(event) => {
               setClassId(event.target.value);
@@ -929,32 +1022,29 @@ const MarksReport = () => {
               })),
             ]}
           />
-          <ExamSelectWrap>
-            <BrandSelect
-              multiple
-              aria-label="Exams"
-              placeholder={exams.length ? 'All Exams' : 'Select Exam'}
-              value={selectedExams || []}
-              onChange={handleExamsChange}
-              disabled={!exams.length}
-              options={examOptions}
-            />
-          </ExamSelectWrap>
+          <BrandSelect
+            aria-label="Exam"
+            placeholder={!classId ? 'Exam' : examsLoading ? 'Loading exams…' : exams.length ? 'Select exam' : 'No exams'}
+            value={exam}
+            onChange={(event) => setExam(event.target.value)}
+            disabled={!exams.length}
+            options={examOptions}
+          />
           <BrandSelect
             aria-label="Sort order"
             value={sort}
             onChange={(event) => setSort(event.target.value)}
             options={SORT_OPTIONS}
           />
-        </ToolbarLeft>
+        </Filters>
         <CircleIconButton
           type="button"
           onClick={openDialog}
           disabled={!canDownload}
-          title="Download marks"
+          title="Download Excel / PDF"
           aria-label="Download marks"
         >
-          <FiDownload size={20} strokeWidth={1.3} />
+          <FiDownload size={20} strokeWidth={1.4} />
         </CircleIconButton>
       </TopBar>
 
@@ -971,53 +1061,25 @@ const MarksReport = () => {
         </ErrorMessage>
       )}
 
-      {report && (
-        <InfoRow>
-          {report.exams.length > 1 ? (
-            <ExamTabs>
-              <ExamTab type="button" $active={isSummary} onClick={() => setActiveTab(SUMMARY_TAB)}>
-                Summary
-              </ExamTab>
-              {report.exams.map((exam) => (
-                <ExamTab
-                  key={exam.name}
-                  type="button"
-                  title={exam.name}
-                  $active={activeTab === exam.name}
-                  onClick={() => setActiveTab(exam.name)}
-                >
-                  {prettyExam(exam.name)}
-                </ExamTab>
-              ))}
-            </ExamTabs>
-          ) : (
-            renderSummaryLine()
-          )}
-        </InfoRow>
-      )}
-      {report && report.exams.length > 1 && <InfoRow>{renderSummaryLine()}</InfoRow>}
-
+      {renderStats()}
       {renderContent()}
 
       <ExportDialog open={dialogOpen} onClose={() => !downloading && setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontFamily: 'Roboto, sans-serif', fontSize: '1.2rem', color: '#333' }}>
+        <DialogTitle sx={{ fontFamily: 'Roboto, sans-serif', fontSize: '1.2rem', color: '#333', pb: 0.5 }}>
           Download Marks
         </DialogTitle>
         <DialogContent>
           <DialogLabel>
-            {scopeText} ·{' '}
-            {selectedExams?.length
-              ? selectedExams.length === 1
-                ? prettyExam(selectedExams[0])
-                : `${selectedExams.length} exams`
-              : `All ${exams.length} exams`}
+            {scopeText} · {examLabel}
           </DialogLabel>
           <ExportOptions>
             <ExportOption type="button" $active={exportType === 'excel'} onClick={() => setExportType('excel')}>
-              Excel
+              <b>Excel</b>
+              <span>Editable sheet{isAll ? ', one tab per exam' : ''}</span>
             </ExportOption>
             <ExportOption type="button" $active={exportType === 'pdf'} onClick={() => setExportType('pdf')}>
-              PDF
+              <b>PDF</b>
+              <span>Print-ready, A4 landscape</span>
             </ExportOption>
           </ExportOptions>
           <OptionRow>
@@ -1063,7 +1125,7 @@ const MarksReport = () => {
               '&:hover': { backgroundColor: 'var(--color-secondary)', boxShadow: 'none' },
             }}
           >
-            {downloading ? 'Preparing…' : 'Download'}
+            {downloading ? 'Preparing…' : `Download ${exportType === 'excel' ? 'Excel' : 'PDF'}`}
           </Button>
         </DialogActions>
       </ExportDialog>
