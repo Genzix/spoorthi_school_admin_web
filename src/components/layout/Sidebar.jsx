@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import MenuIcon from '../../assets/menu.svg';
 import ChevronLeftIcon from '../../assets/arrow.svg';
 
-import { Dashboard as DashboardIcon, Users as UsersIcon, Settings as SettingsIcon, Employee as EmployeeIcon, Expenses as ExpensesIcon, Fee as FeeIcon, Store as StoreIcon, Miscellaneous as MiscellaneousIcon, Attendance as AttendanceIcon, BulkMessages as BulkMessagesIcon, UpcomingExams as UpcomingExamsIcon } from './CustomIcons';
+import { Dashboard as DashboardIcon, Users as UsersIcon, Settings as SettingsIcon, Employee as EmployeeIcon, Expenses as ExpensesIcon, Fee as FeeIcon, Store as StoreIcon, Miscellaneous as MiscellaneousIcon, Attendance as AttendanceIcon, BulkMessages as BulkMessagesIcon, UpcomingExams as UpcomingExamsIcon, Marks as MarksIcon } from './CustomIcons';
 import { withEnabledModules } from '../../config/modules';
 import { useSchool } from '@/context/SchoolContext';
 import { isEmployee, clearSession } from '@/auth/roles';
@@ -279,6 +279,7 @@ const Sidebar = ({
       { id: 'Attendance', icon: <AttendanceIcon />, text: 'Student Attendance', path: '/attendance' },
       { id: 'EmployeeAttendance', icon: <AttendanceIcon />, text: 'Employee Attendance', path: '/employee-attendance' },
       { id: 'BulkMessages', icon: <BulkMessagesIcon />, text: 'Bulk Messages', path: '/bulk-messages' },
+      { id: 'Marks', module: 'marksReport', icon: <MarksIcon />, text: 'Marks', path: '/marks' },
       { id: 'UpcomingExams', module: 'upcomingExams', icon: <UpcomingExamsIcon />, text: 'Upcoming Exams', path: '/upcoming-exams' },
       { id: 'Settings', icon: <SettingsIcon />, text: 'Settings', path: '/settings' },
     ],

@@ -42,6 +42,7 @@ const Attendance = lazy(() => import('./pages/Attendance'));
 const EmployeeAttendance = lazy(() => import('./pages/EmployeeAttendance'));
 const BulkMessages = lazy(() => import('./pages/BulkMessages'));
 const UpcomingExams = lazy(() => import('./pages/UpcomingExams'));
+const MarksReport = lazy(() => import('./pages/MarksReport'));
 const PrincipalStudentsPage = lazy(() => import('./pages/PrincipalStudentsPage'));
 const PrincipalStudentDetails = lazy(() => import('./pages/PrincipalStudentDetails'));
 
@@ -358,6 +359,18 @@ function AppRoutes() {
                   <BulkMessages />
                 </LazyLoader>
               </InchargeRoute>
+            }
+          />
+          <Route
+            path="/marks"
+            element={
+              <ModuleRoute moduleId="marksReport">
+                <InchargeRoute>
+                  <LazyLoader>
+                    <MarksReport />
+                  </LazyLoader>
+                </InchargeRoute>
+              </ModuleRoute>
             }
           />
           <Route

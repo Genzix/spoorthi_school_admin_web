@@ -32,6 +32,13 @@ export const MODULES = Object.freeze({
     // Default on so the module ships visible; set false in .env to hide.
     enabled: parseEnvBool(import.meta.env.VITE_MODULE_UPCOMING_EXAMS, true),
   }),
+  marksReport: Object.freeze({
+    id: 'marksReport',
+    label: 'Marks',
+    path: '/marks',
+    envKey: 'VITE_MODULE_MARKS_REPORT',
+    enabled: parseEnvBool(import.meta.env.VITE_MODULE_MARKS_REPORT, true),
+  }),
 });
 
 /**

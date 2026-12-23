@@ -10,6 +10,7 @@ import MiscImg from '../../assets/misc.svg';
 import AttendanceImg from '../../assets/attendance.svg';
 import MessageImg from '../../assets/message.svg';
 import BulkImg from '../../assets/bulk.svg';
+import StatsImg from '../../assets/stats.svg';
 
 export const Dashboard = () => <img src={HomeIcon} alt="Dashboard" style={{ height: '2vh', width:'2vh' }} />;
 export const Users = () => <img src={UsersIcon} alt="Users" style={{ height: '2vh', width:'2vh'  }} />;
@@ -22,3 +23,4 @@ export const Miscellaneous = () => <img src={MiscImg} alt="Miscellaneous" style=
 export const Attendance = () => <img src={AttendanceImg} alt="Attendance" style={{ height: '2vh' , width:'2vh' }} />;
 export const BulkMessages = () => <img src={BulkImg} alt="Bulk Messages" style={{ height: '2vh', width:'2vh' }} />;
 export const UpcomingExams = () => <img src={AttendanceImg} alt="Upcoming Exams" style={{ height: '2vh', width:'2vh' }} />;
+export const Marks = () => <img src={StatsImg} alt="Marks" style={{ height: '2vh', width:'2vh' }} />;
